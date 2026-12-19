@@ -5,7 +5,8 @@ Everything is in `index.html`: markup, CSS, GLSL and JavaScript. No dependencies
 ## Model
 
 - Heights live on tile **corners**, not tiles. `F` (fractional levels) is the source of truth; `H` is the whole-level version the land is built from. After changing `F`, call `derive()`.
-- `G` holds painted layers, 0 to 1 per corner: `trees`, `shrubs`, `stones`, `carve`, `floor`, `spires`, `crystals`. What actually grows is decided at build time from the ground.
+- `G` holds painted layers, 0 to 1 per corner: `trees`, `shrubs`, `stones`, `carve`, `floor`, `spires`, `crystals`, and the ground layers `road`, `farm`, `swamp`, `cobble`. What actually grows is decided at build time from the ground.
+- Ground layers reach the shader as one RGBA texture (one texel per corner, linear filtering), uploaded by `paveGround()` whenever `groundDirty` is set; `regrow()` sets it. Worked ground (`worn()`) clears plants, so those chunks rebuild too.
 - Caves are a second floor under the land. `underworld()` works out cave tiles, roofs and the sliced view; call it after changing `carve`, `floor` or `lava`.
 - `survey()` marks crags. The same data blocks walking and draws bare rock, so the two always agree.
 - `SCALE` is 3: ground bands are tuned in threes so the person fits the world at Ultima Online scale.

@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Isomerlin</title>
-<meta name="claude:search" content="An isometric voxel map editor in WebGL: a floating island of low-poly sloped tiles in a dark void, up to 128x128, with real caves inside it. Paint height, plants, cave floors, stalagmites and crystals straight onto the land with a round brush that hugs its contours, or sculpt and dig tile by tile. An underground view slices the mountain open to show tunnels and lava. Random islands and caves, adjustable sea and lava levels. Resembles early 1990s terrain editors and classic isometric online RPG maps.">
+<meta name="claude:search" content="An isometric voxel map editor in WebGL: a floating island of low-poly sloped tiles in a dark void, up to 128x128, with real caves inside it. Paint height, plants, roads, farmland, swamp, cobblestone, cave floors, stalagmites and crystals straight onto the land with a round brush that hugs its contours, or sculpt and dig tile by tile. An underground view slices the mountain open to show tunnels and lava. Random islands and caves, adjustable sea and lava levels. Resembles early 1990s terrain editors and classic isometric online RPG maps.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600&display=swap">
 <style>
 :root{color-scheme:dark;--ink:#e9f2dc;--panel:#1c1830;--line:#3d3560;--on:#8fce5a}
@@ -55,7 +55,7 @@ footer{position:fixed;bottom:calc(16px + env(safe-area-inset-bottom,0px));left:0
 .sliders{display:flex;gap:14px;width:100%;padding:2px 12px;background:var(--panel);border:2px solid var(--line);pointer-events:auto}
 .sliders label{display:flex;align-items:center;gap:8px;flex:1;min-width:0;font-size:15px;color:#aaa3c8}
 @media(min-width:760px) and (min-aspect-ratio:1/1){.paint.map #views{right:452px}.paint.map footer{left:auto;right:8px;top:0;bottom:0;width:440px;align-items:center}}
-@media(min-width:760px){.paint:not(.map) #painter{flex-flow:row wrap;width:min(100%,860px)}.paint:not(.map) #painter>*{width:calc(50% - 3px)}}
+@media(min-width:760px){.paint:not(.map) #painter{flex-flow:row wrap;justify-content:center;width:min(100%,860px)}.paint:not(.map) #painter>*{width:calc(50% - 3px)}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 #fail{position:fixed;inset:40% 24px auto;text-align:center}
 </style></head><body>
@@ -81,6 +81,7 @@ footer{position:fixed;bottom:calc(16px + env(safe-area-inset-bottom,0px));left:0
 <p>Auto plant replaces the trees, brush and stones to suit the ground.</p>
 <p>On the land: tap or hold a tile to sculpt, drag to turn, two fingers to zoom and pan.</p>
 <p>Paint: the ring on the land is your brush. Drag to paint, drag the empty sky to turn, and use two fingers, or the wheel and right button, to zoom and pan. Hold Shift to swap raise and lower, and press [ or ] to resize. Map shows the flat map as well.</p>
+<p>Ground: Road, Farm, Swamp and Cobble paint over the natural ground, and their edges blend into it on their own. Roads and fields clear plants away; swamps grow reeds.</p>
 <p>Walk: tap the ground, or hold to keep going. On a keyboard, use WASD or the arrow keys, and Q and E to turn. With a mouse, a red tile is one you can't get to from here.</p>
 <p>Underground: Lower digs out a tile, then deepens it. Raise lifts the cave floor. Where the land above is too thin for a roof, the cave opens to the sky.</p>
 <p>Tap the top left corner to bring the menu button back.</p>
@@ -93,6 +94,7 @@ footer{position:fixed;bottom:calc(16px + env(safe-area-inset-bottom,0px));left:0
 <section id="painter" aria-label="Map painter">
 <div class="seg down" role="group" aria-label="Underground layer"><button id="lcarve" aria-pressed="true">Dig</button><button id="lfloor" aria-pressed="false">Floor</button><button id="lspires" aria-pressed="false">Spires</button><button id="lcrystals" aria-pressed="false">Crystals</button></div>
 <div class="seg up" role="group" aria-label="Layer"><button id="lheight" aria-pressed="true">Height</button><button id="ltrees" aria-pressed="false">Trees</button><button id="lshrubs" aria-pressed="false">Brush</button><button id="lstones" aria-pressed="false">Stones</button></div>
+<div class="seg up" role="group" aria-label="Ground"><button id="lroad" aria-pressed="false">Road</button><button id="lfarm" aria-pressed="false">Farm</button><button id="lswamp" aria-pressed="false">Swamp</button><button id="lcobble" aria-pressed="false">Cobble</button></div>
 <div class="seg" role="group" aria-label="Tool"><button id="bwhite" aria-pressed="true">Raise</button><button id="bblack" aria-pressed="false">Lower</button><button id="bsmudge" aria-pressed="false">Smudge</button><button id="bblur" aria-pressed="false">Blur</button></div>
 <canvas id="pad" aria-label="Map canvas. Paint the chosen layer with one or more fingers."></canvas>
 <div class="sliders"><label>Size<input id="bsize" type="range" min="0" max="100" value="38"></label><label>Strength<input id="bflow" type="range" min="4" max="100" value="45"></label></div>
@@ -113,14 +115,15 @@ const at = (x, z) => z * (W + 1) + x;
 let F = new Array((W + 1) * (D + 1)).fill(0);   // the heightmap, in fractional levels: the one source of truth
 let H = F.slice();                      // whole levels derived from it, what the land is built from
 // Painted densities, 0 to 1 per corner. What actually grows is decided by the ground at build time.
-const PLANTS = ['trees', 'shrubs', 'stones'], UNDER = ['carve', 'floor', 'spires', 'crystals'], KINDS = [...PLANTS, ...UNDER];
+const PLANTS = ['trees', 'shrubs', 'stones'], UNDER = ['carve', 'floor', 'spires', 'crystals'], GROUND = ['road', 'farm', 'swamp', 'cobble'], KINDS = [...PLANTS, ...UNDER, ...GROUND];
+// GROUND layers override the automatic ground. They reach the shader as one texture, one channel each, so edges blend on their own.
 const LOW = -24, SPAN = 60;                   // cave floors run from level -24 (black) to 36 (white)
 const ROOF = 6;                               // levels of land needed over a cave floor before it counts as covered
 const coded = l => Math.min(1, Math.max(0, (l - LOW) / SPAN));
 const bare = (w, d) => Object.fromEntries(KINDS.map(k => [k, new Array((w + 1) * (d + 1)).fill(k === 'floor' ? coded(12) : 0)]));
 const copy = g => Object.fromEntries(KINDS.map(k => [k, g[k].slice()]));
 let G = bare(W, D);
-let cliffs = true, padDirty = true;
+let cliffs = true, padDirty = true, groundDirty = true;
 let aim = H;                            // where the drawn land is heading: H, or H sliced open underground
 let shown = H.map(h => h);              // eased heights, what gets drawn
 
@@ -365,7 +368,7 @@ function rememberRun(kind) {
   lastKind = kind; lastRun = Date.now();
 }
 const whole = (v, lo, hi, was) => Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : was;
-const regrow = () => { footing = null; for (const m of chunks) m.stale = true; };
+const regrow = () => { footing = null; groundDirty = true; for (const m of chunks) m.stale = true; };
 function setSea(v) {
   v = whole(v, 0, MAX, sea);
   if (v !== sea) { rememberRun('sea'); sea = v; regrow(); save(); }
@@ -414,6 +417,7 @@ function generate() {
     }
     out.push(Math.min(MAX, Math.max(MIN, h * SCALE + (noise(cx / 2.6, cz / 2.6, 50) - .5) * 1.1)));
   }
+  const blank = bare(W, D); for (const k of GROUND) G[k] = blank[k];      // a new island starts unworked
   F = out; mouths = []; derive(); sow(); caves();
 }
 
@@ -568,10 +572,12 @@ function pine(o, x, y, z, s, v, snow) {
   });
 }
 const density = (k, x, z) => corners(x, z).reduce((n, i) => n + G[k][i], 0) / 4;
+// Roads, paving and fields: how much of this tile people have cleared of plants.
+const worn = (x, z) => density('road', x, z) + density('cobble', x, z) + density('farm', x, z) * .8;
 // One candidate trunk per 3x3 tiles, so a full forest closes its canopy but can still be walked through.
 function treeAt(x, z) {
   const i = Math.floor(x / 3), j = Math.floor(z / 3);
-  if (x !== i * 3 + Math.floor(hash(i, j, 50) * 3) || z !== j * 3 + Math.floor(hash(j, i, 51) * 3) || open[z * W + x] || cleared(at(x, z))) return false;
+  if (x !== i * 3 + Math.floor(hash(i, j, 50) * 3) || z !== j * 3 + Math.floor(hash(j, i, 51) * 3) || open[z * W + x] || cleared(at(x, z)) || worn(x, z) > .3) return false;
   const four = corners(x, z).map(k => H[k]);
   return Math.min(...four) >= sea && Math.max(...four) - Math.min(...four) <= 4 && hash(i, j, 52) < density('trees', x, z) * (crag[z * W + x] ? .4 : 1.1);
 }
@@ -585,7 +591,14 @@ function plant(o, x, z, four, steep) {
     const q = hash(x, z, 56), s = .85 + hash(z, x, 58) * .4, y = surface(x, z, .5, .5);
     if (lv < 1.6) palm(o, x + .5, y, z + .5, s, q); else if (lv < 5 + q * 1.5) oak(o, x + .5, y, z + .5, s, q); else pine(o, x + .5, y, z + .5, s, q, lv > 8.4);
   }
-  const shrubs = density('shrubs', x, z), stones = density('stones', x, z);
+  const kept = Math.max(0, 1 - worn(x, z) * 1.6), shrubs = density('shrubs', x, z) * kept, stones = density('stones', x, z) * kept, swamp = density('swamp', x, z);
+  if (swamp > .15 && !steep && !crag[z * W + x]) for (let k = 0; k < 3; k++) {     // reeds, standing in the shallows too
+    if (hash(x, z, 120 + k) > swamp * .55) continue;
+    const u = .15 + hash(x, z, 124 + k) * .7, v = .15 + hash(z, x, 128 + k) * .7, q = hash(x, z, 132 + k), y = surface(x, z, u, v), tall = .45 + q * .5;
+    if (seaShown * STEP - y > tall - .15) continue;
+    for (let n = 0; n < 4; n++) prism(o, x + u + (hash(n, x, z + k) - .5) * .3, y - .1, z + v + (hash(z + k, n, x) - .5) * .3, .06, tall * (.6 + .4 * hash(x + k, z, n)) + .1, .06, n % 2 ? 0x7b8b3d : 0x5e7235);
+    if (q > .5) prism(o, x + u, y + tall - .05, z + v, .09, .18, .09, 0x6a4326);
+  }
   if (shrubs > .02 && !steep && !crag[z * W + x] && hash(x, z, 60) < shrubs * .5) {
     const u = .3 + hash(x, z, 64) * .4, v = .3 + hash(z, x, 68) * .4, q = hash(x, z, 72), y = surface(x, z, u, v), deep = seaShown * STEP - y, X = x + u, Z = z + v;
     if (deep > .5) {                                              // kelp, kept below the surface
@@ -799,7 +812,7 @@ function buildChunk(cx, cz) {
     if (below && corners(x, z).some(i => H[i] - aim[i] > .01)) continue;       // sliced: nothing grows here
     const four = corners(x, z).map(i => H[i]), steep = Math.max(...four) - Math.min(...four) > 4;
     plant(o, x, z, four, steep);
-    for (let k = 0; k < (steep || crag[z * W + x] ? 0 : tufts); k++) {
+    for (let k = 0; k < (steep || crag[z * W + x] ? 0 : Math.round(tufts * Math.max(0, 1 - worn(x, z) * 1.6))); k++) {
       const u = .08 + Math.floor(hash(x, z, k) * 8) * .105, v = .08 + Math.floor(hash(z, k, x) * 8) * .105;
       const m = hash(k, x, z + 9) > .86 ? BLOOM : TUFT, s = .075;
       const y = Math.min(surface(x, z, u, v), surface(x, z, u + s, v), surface(x, z, u, v + s), surface(x, z, u + s, v + s));
@@ -876,6 +889,7 @@ precision highp float;
 in vec3 P; flat in vec3 Nw; flat in float L; flat in float M; in float D; flat in vec3 C;
 uniform vec2 pick; uniform float barred; uniform float deep, sea, time, lava, dim, ghost;
 uniform vec4 ring; uniform vec3 tint;       // brush: x, z, radius, pixels per css pixel (negative when it takes away)
+uniform sampler2D paint; uniform vec2 gsize; // painted ground per corner: road, farm, swamp, cobble; corners across and down
 out vec4 o;
 float h(vec3 c){ return fract(sin(dot(c, vec3(127.1,311.7,74.7)))*43758.5453); }
 vec3 tone(vec3 a, vec3 b, float r){ return mix(a, b, floor(r*4.)/3.); }
@@ -901,6 +915,39 @@ vec3 cover(float a, vec3 k){
     return a < 2.5 ? mix(g, vec3(.70,.70,.33), .55) : mix(g, vec3(.33,.50,.30), clamp((a - 4.)/3., 0., .8));
   }
   return soil(a, r);
+}
+float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3. - 2.*f); return mix(mix(h(vec3(i, 9.)), h(vec3(i + vec2(1., 0.), 9.)), f.x), mix(h(vec3(i + vec2(0., 1.), 9.)), h(vec3(i + 1., 9.)), f.x), f.y); }
+// Painted ground over the automatic cover. Ragged, dithered edges stand in for hand-placed transition tiles.
+vec3 worked(vec3 col, vec2 xz){
+  vec3 k = vec3(floor(xz*4. + .001), 3.);
+  vec4 w = texture(paint, (xz + .5)/gsize) + (vec4(h(k + 61.), h(k + 62.), h(k + 63.), h(k + 64.)) - .5)*.28;
+  float best = max(max(w.x, w.y), max(w.z, w.w)), need = .42 + (h(k + 65.) - .5)*.2;
+  if (best < need) return col;
+  vec2 v = (k.xy + .5)/4.;                                   // the voxel's centre keeps patterns on the pixel grid
+  float r = h(k + 66.);
+  vec3 g;
+  if (best == w.x) {                                          // dirt road, with the odd pebble
+    g = tone(vec3(.55,.42,.28), vec3(.64,.50,.34), r);
+    if (h(k + 67.) > .93) g = tone(vec3(.46,.44,.43), vec3(.60,.58,.56), r);
+  } else if (best == w.y) {                                   // furrows, the crop and their direction changing field by field
+    vec2 f = floor(xz/6. + vn(xz*.25)*.6); float field = h(vec3(f, 70.));
+    bool ridge = mod(h(vec3(f, 72.)) > .5 ? k.x : k.y, 2.) < 1.;
+    vec3 crop = field < .4 ? tone(vec3(.38,.60,.24), vec3(.48,.70,.30), r) : field < .75 ? tone(vec3(.78,.66,.30), vec3(.88,.76,.38), r) : tone(vec3(.44,.31,.20), vec3(.52,.37,.24), r);
+    g = ridge ? (r > .2 ? crop : vec3(.40,.28,.18)) : tone(vec3(.30,.20,.13), vec3(.36,.25,.16), r);
+  } else if (best == w.z) {                                   // swamp: mud, moss and dark standing water
+    g = tone(vec3(.27,.33,.18), vec3(.35,.41,.22), r);
+    if (h(k + 68.) > .85) g = vec3(.40,.38,.20);
+    if (vn(v*1.1 + 3.) + (r - .5)*.12 > .6) {
+      g = mix(vec3(.13,.21,.19), vec3(.19,.28,.24), step(.5, h(k + 69.)));
+      if (h(k + 70.) > .96 && sin(time*1.5 + r*6.) > .6) g = vec3(.55,.66,.55);
+    }
+  } else {                                                    // cobbles, laid in staggered courses
+    vec2 q = xz*vec2(2., 3.); q.x += .5*mod(floor(q.y), 2.);
+    vec2 f = fract(q);
+    g = tone(vec3(.48,.47,.50), vec3(.66,.64,.66), h(vec3(floor(q), 71.)));
+    if (min(min(f.x, 1. - f.x)*.5, min(f.y, 1. - f.y)/3.) < .028) g = vec3(.29,.28,.31);
+  }
+  return best < need + .08 ? mix(col, g, .6) : g;             // a frayed verge where it meets the ground beside
 }
 void main(){
   float away = length(P.xz - ring.xy), edge = abs(away - ring.z)/max(fwidth(away)*abs(ring.w), 1e-4);      // distance from the ring, in css pixels
@@ -940,6 +987,7 @@ void main(){
       if (a < 2.2) face = mix(face, vec3(.58,.47,.36), .45);
       col = a > 8. && lodged < .62 ? tone(vec3(.87,.91,.97), vec3(.98,.99,1.), q) : lodged < .2 && a > 1.5 && a < 8. ? mix(col, face, .25) : face;
     }
+    if (Nw.y > .5) col = worked(col, P.xz);
     vec2 g = abs(fract(P.xz + .5) - .5), w = fwidth(P.xz);
     float e = 1. - min(smoothstep(w.x*.6, w.x*1.6, g.x), smoothstep(w.y*.6, w.y*1.6, g.y));
     col *= 1. - .26*e*clamp(1.3 - max(w.x,w.y)*5., .3, 1.);
@@ -956,7 +1004,7 @@ void main(){
   } else if (M < 1.5) {
     float lip = .11 + .125*step(.55, h(vec3(c.x, 7., c.z)));
     float top = ((P.y + D)*2. - sea)/3.;
-    if (D < lip) col = cover(top, vec3(c.x, c.z, 3.));        // turf, sand or snow folding over the edge
+    if (D < lip) col = worked(cover(top, vec3(c.x, c.z, 3.)), P.xz);      // turf, sand, snow or road folding over the edge
     else if (D < .55) col = soil(top, r);
     else {                                                    // below that: dirt turning to stone, deep down or high up
       float rocky = clamp(max((D - 1.)/3., (top - 5.)/3.), .07, 1.);
@@ -1019,7 +1067,7 @@ void main(){
 /* ---------- renderer ---------- */
 const cv = $('c'), PITCH = Math.PI / 6;        // 30 degrees gives the classic 2:1 tile
 const still = matchMedia('(prefers-reduced-motion: reduce)');
-let gl, prog, bg, U = {}, chunks = [], rock = null, water = null, turnOf = 0, rebuild = true, fit = null;
+let gl, prog, bg, groundTex, U = {}, chunks = [], rock = null, water = null, turnOf = 0, rebuild = true, fit = null;
 const LOOK = 6;                              // height the view pivots around
 let look = LOOK, hero = null, measured = {};
 let focus = [W / 2, D / 2];                   // the ground point at the centre of the view
@@ -1038,8 +1086,11 @@ function init() {
   gl = cv.getContext('webgl2', { antialias: true, alpha: false });
   if (!gl) { $('fail').textContent = 'This browser has WebGL 2 turned off, so the terrain cannot draw.'; return false; }
   prog = program(VS, FS); bg = program(BVS, BFS);
-  for (const u of ['cam', 'view', 'mid', 'pick', 'deep', 'sea', 'time', 'left', 'lava', 'dim', 'ghost', 'barred', 'ring', 'tint']) U[u] = gl.getUniformLocation(prog, u);
+  for (const u of ['cam', 'view', 'mid', 'pick', 'deep', 'sea', 'time', 'left', 'lava', 'dim', 'ghost', 'barred', 'ring', 'tint', 'paint', 'gsize']) U[u] = gl.getUniformLocation(prog, u);
   for (const u of ['res', 'drift']) U[u] = gl.getUniformLocation(bg, u);
+  groundTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, groundTex); groundDirty = true;
+  for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+  gl.useProgram(prog); gl.uniform1i(U.paint, 0);
   gl.enable(gl.DEPTH_TEST); chunks = []; rock = water = hero = null; rebuild = true;
   gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); return true;
 }
@@ -1049,12 +1100,20 @@ function mesh() {
   [[0, 3, 0], [1, 3, 12], [2, 2, 24]].forEach(([l, n, o]) => { gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, n, gl.FLOAT, false, 32, o); });
   return m;
 }
+// Painted ground as a texture, one texel per corner, so linear filtering blends it across each tile.
+function paveGround() {
+  const n = (W + 1) * (D + 1), px = new Uint8Array(n * 4);
+  GROUND.forEach((g, c) => { const f = G[g]; for (let k = 0; k < n; k++) px[k * 4 + c] = Math.round(Math.min(1, Math.max(0, f[k])) * 255); });
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, groundTex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, W + 1, D + 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, px);
+  groundDirty = false;
+}
 const fill = (m, data) => { gl.bindBuffer(gl.ARRAY_BUFFER, m.buf); gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW); m.n = data.length / 8; m.stale = false; };
 function remesh() {
   for (const m of [...chunks, rock, water]) if (m) { gl.deleteBuffer(m.buf); gl.deleteVertexArray(m.vao); }
   chunks = [];
   for (let z = 0; z * CH < D; z++) for (let x = 0; x * CH < W; x++) chunks.push(Object.assign(mesh(), { x, z }));
-  rock = mesh(); fill(rock, buildRock()); water = mesh(); hero ??= mesh(); rebuild = false;
+  rock = mesh(); fill(rock, buildRock()); water = mesh(); hero ??= mesh(); rebuild = false; groundDirty = true;
 }
 function touch(x, z) {                        // a corner moved: flag every chunk that uses it
   const wide = Math.ceil(W / CH); water.stale = true;
@@ -1085,6 +1144,7 @@ function draw(t, dt) {
   if (dabs.size) spray(dt);
   if (padDirty && painting && mapped) drawPad();
   if (rebuild) remesh();
+  if (groundDirty) paveGround();
   const want = fitted(), glide = still.matches || !fit ? 1 : 1 - Math.exp(-dt * 9);
   fit ??= want; fit.s += (want.s - fit.s) * glide; fit.cy += (want.cy - fit.cy) * glide; fit.cx += (want.cx - fit.cx) * glide;
   live1(t, dt);
@@ -1121,7 +1181,7 @@ function draw(t, dt) {
   gl.uniform4f(U.cam, Math.cos(yaw), Math.sin(yaw), Math.cos(PITCH), Math.sin(PITCH));
   gl.uniform4f(U.view, 2 * f.s / f.w, 2 * f.s / f.h, 1 - 2 * f.cy / f.h, bob - look);
   gl.uniform1f(U.left, 2 * f.cx / f.w - 1); gl.uniform1f(U.sea, seaShown); gl.uniform1f(U.lava, hot ? lavaShown : -99); gl.uniform1f(U.dim, dim); gl.uniform1f(U.barred, walking && hover[0] >= 0 && !reachable(hover[0], hover[1]) ? 1 : 0); gl.uniform1f(U.time, still.matches ? 0 : t);
-  gl.uniform3f(U.mid, ...focus, .9 / (Math.hypot(W, D) + rockDeep() + 24)); gl.uniform1f(U.deep, rockDeep() * .87); gl.uniform2f(U.pick, ...hover);
+  gl.uniform3f(U.mid, ...focus, .9 / (Math.hypot(W, D) + rockDeep() + 24)); gl.uniform1f(U.deep, rockDeep() * .87); gl.uniform2f(U.pick, ...hover); gl.uniform2f(U.gsize, W + 1, D + 1);
   const tip = !painting ? null : dabs.size ? dabs.values().next().value : ghost || (mouse && !drag && !fingers.size ? strike(...mouse) : null), R = radius();
   gl.uniform4f(U.ring, tip ? tip.x : 0, tip ? tip.z : 0, tip ? R : 0, acting() === 'black' ? -dpr : dpr); gl.uniform3f(U.tint, ...(INK[layer] || [255, 255, 255]).map(v => v / 255));
   // Skip chunks that are off screen: cheap, and it matters once you are down at ground level.
@@ -1186,7 +1246,7 @@ const pad = $('pad'), ink = pad.getContext('2d'), small = document.createElement
 const dabs = new Map();                       // one entry per finger painting
 let mapped = false, mouse = null, stroke = null;      // flat map showing; mouse over the land; the stroke being painted on it
 let painting = false, brush = 'white', ghost = null, layer = 'height';
-const INK = { trees: [96, 214, 92], shrubs: [214, 206, 84], stones: [190, 178, 240], carve: [255, 160, 84], spires: [206, 178, 190], crystals: [96, 226, 236] };
+const INK = { trees: [96, 214, 92], shrubs: [214, 206, 84], stones: [190, 178, 240], carve: [255, 160, 84], spires: [206, 178, 190], crystals: [96, 226, 236], road: [236, 200, 150], farm: [214, 140, 72], swamp: [104, 204, 168], cobble: [210, 210, 224] };
 const field = () => layer === 'height' ? F : G[layer], ceiling = () => layer === 'height' ? MAX : 1;
 const acting = () => stroke?.flip ? { white: 'black', black: 'white' }[brush] || brush : brush;
 const flow = () => $('bflow').value / 100;
@@ -1227,11 +1287,12 @@ function spray(dt) {
     d.lx = d.x; d.lz = d.z;
   }
   if (layer === 'height') derive(); else if (layer === 'carve' || layer === 'floor') underworld(); else padDirty = true;
+  if (GROUND.includes(layer)) groundDirty = true;
 }
 function drawPad() {
   // Largest pad with the map's proportions that leaves the land some room.
   const side = matchMedia('(min-width:760px) and (min-aspect-ratio:1/1)').matches;
-  const mw = Math.min(innerWidth - 36, 416), mh = side ? innerHeight - 270 : innerHeight * .37, u = Math.min(mw / W, mh / D), w = Math.max(24, u * W), h = Math.max(24, u * D);
+  const mw = Math.min(innerWidth - 36, 416), mh = side ? innerHeight - 320 : innerHeight * .37, u = Math.min(mw / W, mh / D), w = Math.max(24, u * W), h = Math.max(24, u * D);
   const dpr = Math.min(devicePixelRatio || 1, 2), pw = Math.round(w * dpr), ph = Math.round(h * dpr);
   if (pad.width !== pw || pad.height !== ph) { pad.width = pw; pad.height = ph; pad.style.width = w + 'px'; pad.style.height = h + 'px'; }
   if (small.width !== W + 1 || small.height !== D + 1) { small.width = W + 1; small.height = D + 1; }
@@ -1318,7 +1379,7 @@ const lastLayer = { true: 'carve', false: 'height' };
 function choose(l) {
   layer = l; lastLayer[below] = l; padDirty = true;
   for (const o of ['height', ...KINDS]) $('l' + o).setAttribute('aria-pressed', o === l);
-  const [a, b] = l === 'height' || l === 'floor' ? ['Raise', 'Lower'] : l === 'carve' ? ['Dig', 'Fill'] : ['Add', 'Erase'];
+  const [a, b] = l === 'height' || l === 'floor' ? ['Raise', 'Lower'] : l === 'carve' ? ['Dig', 'Fill'] : GROUND.includes(l) ? ['Paint', 'Erase'] : ['Add', 'Erase'];
   $('bwhite').textContent = a; $('bblack').textContent = b;
 }
 $('tomap').onclick = () => { mapped = !mapped; document.body.classList.toggle('map', mapped); $('tomap').setAttribute('aria-pressed', mapped); ghost = null; padDirty = true; };
