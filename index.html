@@ -1,0 +1,1491 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Isomerlin</title>
+<meta name="claude:search" content="An isometric voxel map editor in WebGL: a floating island of low-poly sloped tiles in a dark void, up to 128x128, with real caves inside it. Paint height, plants, cave floors, stalagmites and crystals straight onto the land with a round brush that hugs its contours, or sculpt and dig tile by tile. An underground view slices the mountain open to show tunnels and lava. Random islands and caves, adjustable sea and lava levels. Resembles early 1990s terrain editors and classic isometric online RPG maps.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600&display=swap">
+<style>
+:root{color-scheme:dark;--ink:#e9f2dc;--panel:#1c1830;--line:#3d3560;--on:#8fce5a}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;overflow:hidden;background:#0d0a18;color:var(--ink);font:17px/1.3 "Pixelify Sans",ui-monospace,monospace}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:pointer}
+h1{margin:0;font-size:28px;font-weight:600;line-height:1.05}
+p{margin:0;color:#aaa3c8;font-size:16px}
+button{font:inherit;color:var(--ink);background:none;border:0;min-height:44px;padding:0 14px;cursor:pointer;touch-action:manipulation;-webkit-user-select:none;user-select:none}
+button:hover{background:#2b2548}
+button[aria-pressed=true]{background:var(--on);color:#14200a}
+button:disabled{opacity:.35;cursor:default;background:none}
+:focus-visible{outline:2px solid #fff;outline-offset:2px}
+#menu{position:fixed;z-index:2;top:env(safe-area-inset-top,0px);left:env(safe-area-inset-left,0px);width:72px;height:72px;padding:12px;background:none;opacity:0;transition:opacity .25s;-webkit-tap-highlight-color:transparent}
+#menu.on,#menu:focus-visible{opacity:1}
+#menu span{display:grid;place-content:center;gap:5px;width:48px;height:48px;background:var(--panel);border:2px solid var(--line)}
+#menu i{width:20px;height:3px;background:var(--ink)}
+#views{display:flex;gap:6px;position:fixed;z-index:2;top:calc(12px + env(safe-area-inset-top,0px));right:calc(12px + env(safe-area-inset-right,0px))}
+#views button{min-height:48px;background:var(--panel);border:2px solid var(--line)}
+#views #walk[aria-pressed=true]{background:var(--on);color:#14200a}
+#walker{display:none}.walk #walker{display:flex}.walk #sculptor,.walk #painter,.walk #under{display:none!important}
+#walker p{padding:11px 12px 0}
+#views #under[aria-pressed=true]{background:#ff9a4a;color:#241004}
+.deep .up,body:not(.deep) .down{display:none!important}
+#scrim{position:fixed;inset:0;z-index:3}
+aside{position:fixed;z-index:4;inset:0 auto 0 0;width:min(272px,82vw);overflow-y:auto;display:flex;flex-direction:column;gap:14px;padding:calc(18px + env(safe-area-inset-top,0px)) 18px calc(18px + env(safe-area-inset-bottom,0px)) calc(18px + env(safe-area-inset-left,0px));background:rgb(24 20 42/.88);border-right:2px solid var(--line);transform:translateX(-102%);visibility:hidden;transition:transform .24s ease-out,visibility 0s .24s}
+aside.open{transform:none;visibility:visible;transition:transform .24s ease-out}
+aside .top{display:flex;justify-content:space-between;align-items:center}
+aside .top button{width:44px;padding:0;margin-right:-10px;font-size:24px}
+.row{display:flex;align-items:center;justify-content:space-between;min-height:44px}
+.row span{display:flex;align-items:center}
+.row button{width:42px;padding:0;font-size:22px}
+.seg{display:flex;gap:4px;padding:4px;background:var(--panel);border:2px solid var(--line);pointer-events:auto}
+.seg button{flex:1;padding:0 10px}
+.wide{background:var(--panel);border:2px solid var(--line)}
+input[type=number]{font:inherit;width:36px;height:44px;padding:0;text-align:center;color:var(--ink);background:none;border:0;border-radius:0;appearance:textfield;-moz-appearance:textfield}
+input::-webkit-inner-spin-button,input::-webkit-outer-spin-button{appearance:none;margin:0}
+input[type=checkbox]{width:24px;height:24px;margin:0 9px;accent-color:var(--on)}
+input[type=range]{flex:1;width:100%;min-width:0;height:36px;margin:0;accent-color:var(--on);touch-action:none}
+footer{position:fixed;bottom:calc(16px + env(safe-area-inset-bottom,0px));left:0;right:0;padding:0 16px;display:flex;justify-content:center;pointer-events:none}
+#sculptor #dice{flex:none;width:44px;padding:0;display:grid;place-content:center}
+@media(max-width:430px){#sculptor{gap:2px}#sculptor button{padding:0 6px}}
+@media(max-width:380px){#sculptor{font-size:15px}}
+#painter{display:none;flex-direction:column;align-items:center;gap:6px;width:min(100%,420px)}
+.paint #painter{display:flex}.paint #sculptor{display:none}
+#painter .seg{width:100%;padding:2px}#painter .seg button{padding:0 4px}
+.paint #c{cursor:crosshair}
+#pad{display:none;touch-action:none;cursor:crosshair;border:2px solid var(--line);pointer-events:auto;background:#000}
+.map #pad{display:block}
+.sliders{display:flex;gap:14px;width:100%;padding:2px 12px;background:var(--panel);border:2px solid var(--line);pointer-events:auto}
+.sliders label{display:flex;align-items:center;gap:8px;flex:1;min-width:0;font-size:15px;color:#aaa3c8}
+@media(min-width:760px) and (min-aspect-ratio:1/1){.paint.map #views{right:452px}.paint.map footer{left:auto;right:8px;top:0;bottom:0;width:440px;align-items:center}}
+@media(min-width:760px){.paint:not(.map) #painter{flex-flow:row wrap;width:min(100%,860px)}.paint:not(.map) #painter>*{width:calc(50% - 3px)}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+#fail{position:fixed;inset:40% 24px auto;text-align:center}
+</style></head><body>
+<canvas id="c" aria-label="Floating isometric terrain. Tap a tile to change its height, drag to turn."></canvas>
+<p id="fail"></p>
+<button id="menu" class="on" aria-label="Menu" aria-expanded="false" aria-controls="drawer"><span><i></i><i></i><i></i></span></button>
+<div id="views"><button id="walk" aria-pressed="false">Walk</button><button id="under" aria-pressed="false">Underground</button></div>
+<div id="scrim" hidden></div>
+<aside id="drawer" aria-label="World options">
+<div class="top"><h1>Isomerlin</h1><button id="close" aria-label="Close menu">×</button></div>
+<div class="seg" role="group" aria-label="View"><button id="vland" aria-pressed="true">Land</button><button id="vpaint" aria-pressed="false">Paint</button></div>
+<div>
+<div class="row"><label for="mapw">Width</label><span><button id="wless" aria-label="Narrower">−</button><input id="mapw" type="number" inputmode="numeric" min="1" max="128" value="96"><button id="wmore" aria-label="Wider">+</button></span></div>
+<div class="row"><label for="maph">Height</label><span><button id="hless" aria-label="Shorter">−</button><input id="maph" type="number" inputmode="numeric" min="1" max="128" value="96"><button id="hmore" aria-label="Taller">+</button></span></div>
+<div class="row"><label for="sea">Sea level</label><span><button id="sless" aria-label="Lower the sea">−</button><input id="sea" type="number" inputmode="numeric" min="0" max="60" value="9"><button id="smore" aria-label="Raise the sea">+</button></span></div>
+<div class="row"><label for="lava">Lava level</label><span><button id="lless" aria-label="Lower the lava">−</button><input id="lava" type="number" min="-24" max="24" value="-9"><button id="lmore" aria-label="Raise the lava">+</button></span></div>
+<div class="row"><label for="cliffs">Allow cliffs</label><input id="cliffs" type="checkbox" checked></div>
+<div class="row"><label for="roll">Randomize on load</label><input id="roll" type="checkbox"></div>
+</div>
+<button id="fresh" class="wide">Randomize island</button>
+<button id="burrow" class="wide">Randomize caves</button>
+<button id="sow" class="wide">Auto plant</button>
+<p>Auto plant replaces the trees, brush and stones to suit the ground.</p>
+<p>On the land: tap or hold a tile to sculpt, drag to turn, two fingers to zoom and pan.</p>
+<p>Paint: the ring on the land is your brush. Drag to paint, drag the empty sky to turn, and use two fingers, or the wheel and right button, to zoom and pan. Hold Shift to swap raise and lower, and press [ or ] to resize. Map shows the flat map as well.</p>
+<p>Walk: tap the ground, or hold to keep going. On a keyboard, use WASD or the arrow keys, and Q and E to turn. With a mouse, a red tile is one you can't get to from here.</p>
+<p>Underground: Lower digs out a tile, then deepens it. Raise lifts the cave floor. Where the land above is too thin for a roof, the cave opens to the sky.</p>
+<p>Tap the top left corner to bring the menu button back.</p>
+</aside>
+<footer id="tools">
+<nav id="sculptor" class="seg" aria-label="Land tools">
+<button id="raise" aria-pressed="true">Raise</button><button id="lower" aria-pressed="false">Lower</button><button id="undo" disabled>Undo</button><button id="turn">Turn</button><button id="topaint">Paint</button><button id="dice" aria-label="Randomize island" title="Randomize island"><svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M3 3h18v18H3zM5 5v14h14V5z"/><path d="M7 7h3v3H7zM14 7h3v3h-3zM10.500 10.500h3v3h-3zM7 14h3v3H7zM14 14h3v3h-3z"/></svg></button>
+</nav>
+<div id="walker" class="seg"><p>Tap or hold to walk</p><button id="turn3">Turn</button><button id="stay">Done</button></div>
+<section id="painter" aria-label="Map painter">
+<div class="seg down" role="group" aria-label="Underground layer"><button id="lcarve" aria-pressed="true">Dig</button><button id="lfloor" aria-pressed="false">Floor</button><button id="lspires" aria-pressed="false">Spires</button><button id="lcrystals" aria-pressed="false">Crystals</button></div>
+<div class="seg up" role="group" aria-label="Layer"><button id="lheight" aria-pressed="true">Height</button><button id="ltrees" aria-pressed="false">Trees</button><button id="lshrubs" aria-pressed="false">Brush</button><button id="lstones" aria-pressed="false">Stones</button></div>
+<div class="seg" role="group" aria-label="Tool"><button id="bwhite" aria-pressed="true">Raise</button><button id="bblack" aria-pressed="false">Lower</button><button id="bsmudge" aria-pressed="false">Smudge</button><button id="bblur" aria-pressed="false">Blur</button></div>
+<canvas id="pad" aria-label="Map canvas. Paint the chosen layer with one or more fingers."></canvas>
+<div class="sliders"><label>Size<input id="bsize" type="range" min="0" max="100" value="38"></label><label>Strength<input id="bflow" type="range" min="4" max="100" value="45"></label></div>
+<div class="seg"><button id="undo2" disabled>Undo</button><button id="clear">Clear</button><button id="tomap" aria-pressed="false">Map</button><button id="turn2">Turn</button><button id="toland">Done</button></div>
+</section>
+</footer>
+<script>
+{
+/* ---------- world: integer heights live on tile CORNERS, not tiles ---------- */
+const LIMIT = 128;           // most tiles per side
+const SCALE = 3;             // ground bands are tuned in threes: a person is about 2 levels tall, half a tile wide
+let W = 96, D = 96, sea = 9;            // map width (x) and height (z) in tiles
+const STEP = 0.5;            // world height of one level (= 2 voxels)
+const VOX = 0.25;            // voxel size: 4 per tile
+const MIN = 0, MAX = 60;     // level 0 is the lowest sea floor
+const FLOOR = -0.5;          // where solid walls stop and the hanging rock begins
+const at = (x, z) => z * (W + 1) + x;
+let F = new Array((W + 1) * (D + 1)).fill(0);   // the heightmap, in fractional levels: the one source of truth
+let H = F.slice();                      // whole levels derived from it, what the land is built from
+// Painted densities, 0 to 1 per corner. What actually grows is decided by the ground at build time.
+const PLANTS = ['trees', 'shrubs', 'stones'], UNDER = ['carve', 'floor', 'spires', 'crystals'], KINDS = [...PLANTS, ...UNDER];
+const LOW = -24, SPAN = 60;                   // cave floors run from level -24 (black) to 36 (white)
+const ROOF = 6;                               // levels of land needed over a cave floor before it counts as covered
+const coded = l => Math.min(1, Math.max(0, (l - LOW) / SPAN));
+const bare = (w, d) => Object.fromEntries(KINDS.map(k => [k, new Array((w + 1) * (d + 1)).fill(k === 'floor' ? coded(12) : 0)]));
+const copy = g => Object.fromEntries(KINDS.map(k => [k, g[k].slice()]));
+let G = bare(W, D);
+let cliffs = true, padDirty = true;
+let aim = H;                            // where the drawn land is heading: H, or H sliced open underground
+let shown = H.map(h => h);              // eased heights, what gets drawn
+
+/* ---------- caves: a second floor beneath the land ----------
+   G.carve says where rock is hollow, G.floor how deep. A cave tile is roofed while at least
+   ROOF levels of land stand over it; thinner than that and it opens to the sky. */
+let below = false, slice = false;       // underground view on; land still carries its cut faces
+let lava = -9, lavaShown = lava, hot = false, dim = 0;
+const TALL = .5;                              // the person's size: .7 stands two tiles high on screen, .5 about one and a half
+const HEAD = 4.5 * TALL;                             // levels from the person's feet to the top of their head
+let lamp = null;                        // tile the person was last seen on underground; every passage joined to it is uncovered
+let facing = null;                      // the view direction the rock was last cut away for
+let parted = null;                      // when the sea is overhead too: how far up it must stand back from the caves
+let feet = null;                        // while walking in a cave: the floor level there. Only land above head height is hidden.
+let footing = null;                     // cached standing heights, cleared whenever the ground changes
+let CF = [], caveShown = [], inCave = [], lit = [], cave = [], thin = [], open = [];
+function lowest(x, z) {                 // how deep rock can be dug here without breaking out underneath
+  const u = Math.abs(x - W / 2) / (W / 2), v = Math.abs(z - D / 2) / (D / 2), q = Math.max(u, v) * .6 + Math.hypot(u, v) * .4;
+  return Math.max(LOW, -1 - Math.floor(Math.max(0, ((1 - q) * rockDeep() * .95 - 1.2) / STEP)));
+}
+function underworld() {
+  const wasOpen = open;
+  CF = H.map((h, k) => Math.min(h, Math.max(lowest(k % (W + 1), Math.floor(k / (W + 1))), Math.round(LOW + G.floor[k] * SPAN))));
+  if (caveShown.length !== H.length) caveShown = CF.slice();
+  cave = new Uint8Array(W * D); thin = new Uint8Array(W * D); open = new Uint8Array(W * D);
+  const near = new Uint8Array(W * D);
+  if (below && feet !== null && lamp !== null && lamp < W * D) {
+    const hollow = t => { const x = t % W, z = (t - x) / W; if (x < 1 || z < 1 || x > W - 2 || z > D - 2) return false; const c = corners(x, z); return G.carve[c[0]] + G.carve[c[1]] + G.carve[c[2]] + G.carve[c[3]] > 2; };
+    const queue = [lamp]; near[lamp] = 1;
+    for (let q = 0; q < queue.length; q++) { const t = queue[q]; for (const m of [t - 1, t + 1, t - W, t + W]) if (m >= 0 && m < W * D && !near[m] && hollow(m)) { near[m] = 1; queue.push(m); } }
+  }
+  inCave = new Uint8Array(H.length); lit = new Float32Array(H.length).fill(.1);
+  for (let z = 1; z < D - 1; z++) for (let x = 1; x < W - 1; x++) {
+    const c = corners(x, z), t = z * W + x;
+    if (G.carve[c[0]] + G.carve[c[1]] + G.carve[c[2]] + G.carve[c[3]] <= 2) continue;
+    const over = c.map(i => H[i] - CF[i]); if (Math.max(...over) < 1) continue;
+    cave[t] = 1; thin[t] = Math.min(...over) < ROOF ? 1 : 0; open[t] = thin[t] || below && (feet === null || near[t] || Math.min(...c.map(i => H[i])) > feet + HEAD) ? 1 : 0;
+    for (const i of c) { inCave[i] = 1; if (open[t]) lit[i] = 1; }
+  }
+  // daylight reaches a few tiles in from each mouth
+  if (!below) for (let n = 0; n < 4; n++) { const was = lit.slice(); for (let z = 1; z < D; z++) for (let x = 1; x < W; x++) { const k = at(x, z); if (inCave[k]) lit[k] = Math.max(was[k], Math.max(was[k - 1], was[k + 1], was[k - W - 1], was[k + W + 1]) - .24); } }
+  aim = H; footing = null; parted = null;
+  if (below) {
+    // Slice the land into a shallow bowl around the caves, gentle enough that its rim never blocks the view.
+    const bowl = seed => {
+      const rim = H.map((h, k) => seed(k) ? Math.max(CF[k], lava) + 2 : Infinity);
+      const pass = (x, z, n) => { const k = at(x, z); if (seed(k)) return; for (const [i, j, c] of n) if (x + i >= 0 && x + i <= W && z + j >= 0 && z + j <= D) rim[k] = Math.min(rim[k], rim[at(x + i, z + j)] + c); };
+      for (let z = 0; z <= D; z++) for (let x = 0; x <= W; x++) pass(x, z, [[-1, 0, 1], [-1, -1, 1.4], [0, -1, 1], [1, -1, 1.4]]);
+      for (let z = D; z >= 0; z--) for (let x = W; x >= 0; x--) pass(x, z, [[1, 0, 1], [1, 1, 1.4], [0, 1, 1], [-1, 1, 1.4]]);
+      return rim;
+    };
+    const rim = bowl(feet === null ? k => inCave[k] : k => lit[k] === 1);
+    const close = new Uint8Array(H.length); near.forEach((v, t) => { if (v && cave[t]) for (const i of corners(t % W, Math.floor(t / W))) close[i] = 1; });
+    const ahead = feet === null ? rim : bowl(k => close[k]);       // ground that would hide any part of this cave
+    if (feet !== null) parted = sea > feet + HEAD ? rim : ahead;
+    if (feet !== null) aim = H.map((h, k) => lit[k] === 1 ? Math.min(h, rim[k]) : Math.min(h, ahead[k], h <= feet + HEAD ? h : Math.max(rim[k], feet + 2)));
+    if (feet !== null) {
+      // Rock on the viewer's side is cut down to the line of sight from each floor tile behind it. Walls on the far side keep their height.
+      facing = goal;
+      const i = Math.sin(goal) < 0 ? -1 : 1, j = Math.cos(goal) < 0 ? -1 : 1, climb = Math.SQRT2 * Math.tan(PITCH) / STEP, sight = new Float32Array(H.length).fill(Infinity);
+      near.forEach((v, t) => { if (!v || !cave[t]) return; const x = t % W, z = (t - x) / W, k = at(x + (i > 0 ? 1 : 0), z + (j > 0 ? 1 : 0)); sight[k] = corners(x, z).reduce((n, c) => n + CF[c], 0) / 4 + climb / 2; });
+      for (let b = 1; b <= D; b++) for (let a = 1; a <= W; a++) { const x = i > 0 ? a : W - a, z = j > 0 ? b : D - b, k = at(x, z); sight[k] = Math.min(sight[k], sight[at(x - i, z - j)] + climb); }
+      aim = aim.map((h, k) => Math.min(h, inCave[k] ? Math.max(sight[k], CF[k]) : sight[k]));
+    } else aim = H.map((h, k) => { const x = k % (W + 1), z = Math.floor(k / (W + 1)); return Math.min(h, inCave[k] ? rim[k] : Math.max(rim[k], -.9 * Math.min(x, z, W - x, D - z))); });
+  }
+  if (feet !== null && wasOpen.length === open.length) for (const m of chunks) for (let z = m.z * CH; z < Math.min(D, m.z * CH + CH) && !m.stale; z++) for (let x = m.x * CH; x < Math.min(W, m.x * CH + CH); x++) if (open[z * W + x] !== wasOpen[z * W + x]) { m.stale = true; break; }
+  if (water) water.stale = true;
+  padDirty = true;
+}
+function setLava(v) {
+  v = whole(v, LOW, 24, lava);
+  if (v !== lava) { rememberRun('lava'); lava = v; underworld(); regrow(); save(); }
+  showSea();
+}
+// Dig or shape the cave floor one tile at a time.
+function delve(x, z, dir, more) {
+  const t = z * W + x, c = corners(x, z); if (!x || !z || x === W - 1 || z === D - 1) return;
+  if (!cave[t]) {
+    if (dir > 0) return;
+    if (!more) remember();
+    const next = c.filter(i => inCave[i]), l = next.length ? next.reduce((n, i) => n + CF[i], 0) / next.length : Math.min(LOW + G.floor[c[0]] * SPAN, Math.min(...c.map(i => H[i])) - ROOF - 1);
+    for (const i of c) { G.carve[i] = 1; if (!inCave[i]) G.floor[i] = coded(l); }
+  } else {
+    const hs = c.map(i => CF[i]), l = dir > 0 ? Math.min(...hs) + 1 : Math.max(...hs) - 1;
+    if (l > LOW + SPAN || l < LOW) return;
+    if (!more) remember();
+    for (const i of c) if ((l - CF[i]) * dir > 0) G.floor[i] = coded(l);
+  }
+  underworld(); regrow(); lastKind = ''; save();
+}
+// Random caves, the way UO did them: a doorway in a hillside, level halls inside the hill, then
+// deeper the farther you walk. Every spot's floor comes from its walking distance to the door, so
+// neighbouring passages always meet, and rock is only hollowed where a full roof remains above it.
+const TIER = 5, HALL = 15, RUN = 4, RAMP = 8;       // levels per flight; flat at the door; flat between flights; flight length
+let mouths = [];                              // land reshaped into doorways: [corner, before, after], so a reroll can put it back
+function unmouth() { for (const [k, was, now] of mouths) if (Math.abs(F[k] - now) < .02) F[k] = was; mouths = []; }
+function caves() {
+  const rnd = Math.random, noise = noiseFrom(rnd() * 999), side = Math.min(W, D), N = H.length, unit = v => Math.min(1, Math.max(0, v)), fresh = bare(W, D);
+  for (const k of UNDER) G[k] = fresh[k];
+  unmouth(); derive();
+  const depth = (d, y) => { const e = Math.max(0, d - HALL), n = Math.floor(e / (RUN + RAMP)), f = e - n * (RUN + RAMP); return Math.max(lava - 3, y - TIER * (n + unit((f - 0) / RAMP))); };
+  const spots = [];
+  for (let z = 6; z <= D - 6; z++) for (let x = 6; x <= W - 6; x++) for (const [i, j] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    const y = H[at(x, z)], h = n => x + i * n < 0 || z + j * n < 0 || x + i * n > W || z + j * n > D ? -99 : H[at(x + i * n, z + j * n)];
+    if (y < sea + 1 || y > sea + 18 || h(8) < y + 7 || h(14) < y + 11 || Math.abs(h(-3) - y) > 4 || h(-3) < sea) continue;
+    spots.push({ x, z, i, j, y, score: rnd() * 3 + (i + j < 0 ? 6 : 0) + Math.min(8, (h(16) - y) * .3) - Math.max(0, y - sea - 6) * .25 });      // prefer doors facing the opening view, under tall hills
+  }
+  spots.sort((a, b) => b.score - a.score);
+  const doors = [], used = new Uint8Array(N), carve = new Float32Array(N), floor = new Float32Array(N).fill(NaN), onPath = new Uint8Array(N), most = side < 60 ? 1 : side < 110 ? 2 : 3;
+  // First pass wants doors that open onto a good share of the walkable country; if none do, take what there is.
+  const dry = H.reduce((n, v) => n + (v > sea && v < sea + 12 ? 1 : 0), 0);
+  for (const share of [.4, .15, 0]) if (!doors.length) for (let tries = 0, looks = 0, q = 0; q < spots.length && doors.length < most && tries < 14 && looks < 45; q++) {
+    const p = spots[q]; if (doors.some(d => Math.hypot(d.x - p.x, d.z - p.z) < side * .28)) continue;
+    tries++;
+    // Shape the doorway: a level apron outside, a rock face standing a full storey over the opening.
+    const before = F.slice(), y = p.y;
+    for (let b = -9; b <= 9; b++) for (let a = -7; a <= 13; a++) {
+      const x = p.x + p.i * a + p.j * b, z = p.z + p.j * a + p.i * b; if (x < 0 || z < 0 || x > W || z > D) continue;
+      const k = at(x, z), m = Math.abs(b);
+      if (a <= 0) { const t = unit((7.5 + Math.min(0, a)) / 3) * unit((6.5 - m) / 3); if (before[k] >= sea - 1) F[k] = before[k] + (y - before[k]) * t; }
+      else F[k] = Math.max(before[k], y + ROOF + 3 - Math.max(0, m - 4) * 2.2);
+    }
+    derive();
+    if (share) {
+      looks++;
+      const tx = Math.min(W - 1, p.x - p.i * 4), tz = Math.min(D - 1, p.z - p.j * 4), seen = new Uint8Array(W * D), queue = [tz * W + tx]; seen[queue[0]] = 1;
+      if (stand(tx, tz, 0) >= sea) for (let n = 0; n < queue.length && n < dry * share + 1; n++) { const t = queue[n], x = t % W, z = (t - x) / W; for (const [i, j] of EIGHT) if (stepTo(x, z, 0, i, j) === 0 && !seen[t + j * W + i]) { seen[t + j * W + i] = 1; queue.push(t + j * W + i); } }
+      if (queue.length < dry * share) { F = before; derive(); continue; }
+    }
+    const low = new Float32Array(N);          // lowest land around each corner: what the roof has to work with
+    for (let z = 1; z < D; z++) for (let x = 1; x < W; x++) { let m = 99; for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) m = Math.min(m, H[at(x + i, z + j)]); low[at(x, z)] = m; }
+    // No tunnel may come back beneath the doorstep.
+    const free = used.slice();
+    for (let b = -9; b <= 9; b++) for (let a = -13; a <= 1; a++) { const x = p.x + p.i * a + p.j * b, z = p.z + p.j * a + p.i * b; if (x >= 0 && z >= 0 && x <= W && z <= D) used[at(x, z)] = 1; }
+    // Spread out from the door. Uneven cost makes the passages wind.
+    const dist = new Float64Array(N).fill(Infinity), back = new Int32Array(N).fill(-1), heap = [], found = [];
+    const push = (k, d) => { let n = heap.push([d, k]) - 1; while (n) { const u = (n - 1) >> 1; if (heap[u][0] <= heap[n][0]) break; [heap[u], heap[n]] = [heap[n], heap[u]]; n = u; } };
+    const pull = () => { const top = heap[0], end = heap.pop(); if (heap.length) { heap[0] = end; let n = 0; for (;;) { let c = n * 2 + 1; if (c >= heap.length) break; if (c + 1 < heap.length && heap[c + 1][0] < heap[c][0]) c++; if (heap[n][0] <= heap[c][0]) break; [heap[c], heap[n]] = [heap[n], heap[c]]; n = c; } } return top; };
+    for (let a = 2; a <= 4; a++) for (let b = -2; b <= 2; b++) { const k = at(p.x + p.i * a + p.j * b, p.z + p.j * a + p.i * b); dist[k] = a + Math.abs(b) * .01; push(k, dist[k]); }
+    while (heap.length) {
+      const [d, k] = pull(); if (d > dist[k]) continue;
+      found.push(k); const x = k % (W + 1), z = Math.floor(k / (W + 1));
+      for (const [i, j] of EIGHT) {
+        const X = x + i, Z = z + j, n = at(X, Z); if (X < 3 || Z < 3 || X > W - 3 || Z > D - 3 || used[n]) continue;
+        const e = d + Math.hypot(i, j) * (1 + 1.5 * noise(X / 5, Z / 5, 2) ** 2), l = depth(e, y);
+        if (!(e < dist[n] && low[n] - l >= ROOF + 1 && l >= lowest(X, Z))) continue;
+        let clash = false;                    // leave solid rock between this and any much higher passage it has wound back to
+        for (let v = -2; v <= 2 && !clash; v++) for (let u = -2; u <= 2; u++) { const m = at(X + u, Z + v); if (dist[m] < e && depth(dist[m], y) - l > 5) { clash = true; break; } }
+        if (!clash) { dist[n] = e; back[n] = k; push(n, e); }
+      }
+    }
+    if (found.length < Math.min(150, side * 2)) { F = before; used.set(free); derive(); continue; }
+    // Chambers: spread apart, always including the deepest place the walk can reach.
+    const rooms = [], want = Math.min(13, Math.max(2, Math.round(found.length / 190))), gap = Math.max(9, side * .11); let molten = 0;
+    for (let n = 0; n < 400 && rooms.length < want; n++) {
+      const k = n ? found[Math.floor(rnd() * found.length)] : found[found.length - 1 - Math.floor(rnd() * 12)], x = k % (W + 1), z = Math.floor(k / (W + 1));
+      if (dist[k] < 11 || rooms.some(o => Math.hypot(o.x - x, o.z - z) < gap)) continue;
+      const hot = depth(dist[k], y) < lava; if (hot && molten++ > 1) continue;
+      rooms.push({ x, z, k, r: 3.6 + rnd() * 3.4 + (hot ? 1.5 : 0) });
+    }
+    const pts = [];
+    for (const o of rooms) {
+      pts.push(o);
+      for (let k = o.k, n = 0; k >= 0; k = back[k], n++) if (!(n % 2)) pts.push({ x: k % (W + 1), z: Math.floor(k / (W + 1)), r: 2.3, path: true });
+    }
+    for (let a = 0; a < rooms.length; a++) for (let b = a + 1; b < rooms.length; b++) {                                   // a few loops between close chambers
+      const A = rooms[a], B = rooms[b], far = Math.hypot(A.x - B.x, A.z - B.z); if (far > gap * 1.7 || rnd() < .55) continue;
+      for (let t = 0; t <= far; t += 1.5) pts.push({ x: A.x + (B.x - A.x) * t / far, z: A.z + (B.z - A.z) * t / far, r: 2.1, path: true });
+    }
+    for (const k of found) {
+      const x = k % (W + 1), z = Math.floor(k / (W + 1)); let best = -9, way = -9;
+      for (const o of pts) { const c = o.r - Math.hypot(x - o.x, z - o.z); if (o.path) way = Math.max(way, c); if (c > best) best = c; }
+      const v = unit(.5 + (best + (way > .4 ? 0 : (noise(x / 4, z / 4, 3) - .5) * 2.6)) * .9);
+      if (v > carve[k]) { carve[k] = v; onPath[k] = way > 0 ? 1 : 0; }
+      floor[k] = depth(dist[k], y);
+    }
+    for (let a = 0; a <= 4; a++) for (let b = -2; b <= 2; b++) { const k = at(p.x + p.i * a + p.j * b, p.z + p.j * a + p.i * b); carve[k] = 1; floor[k] = y; onPath[k] = 1; }
+    for (let z = 2; z < D - 1; z++) for (let x = 2; x < W - 1; x++) if (carve[at(x, z)] > .1) for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) used[at(x + i, z + j)] = 1;
+    for (let b = -6; b <= 6; b++) for (let a = -13; a <= 4; a++) { const x = p.x + p.i * a + p.j * b, z = p.z + p.j * a + p.i * b; if (x >= 0 && z >= 0 && x <= W && z <= D) { const k = at(x, z); if (before[k] === F[k]) mouths.push([k, F[k], F[k]]); } }      // kept clear of trees
+    before.forEach((v, k) => { if (v !== F[k]) mouths.push([k, Math.round(v * 100) / 100, F[k] = Math.round(F[k] * 100) / 100]); });
+    doors.push(p);
+  }
+  for (let n = 0; n < 2; n++) { const was = floor.slice(); for (let z = 1; z < D; z++) for (let x = 1; x < W; x++) { const k = at(x, z); if (was[k] === was[k]) continue; let sum = 0, c = 0; for (const [i, j] of EIGHT) { const m = at(x + i, z + j), v = was[m], w = carve[m] > .3 ? 50 : 1; if (v === v) { sum += v * w; c += w; } } if (c) floor[k] = sum / c; } }
+  for (let k = 0; k < N; k++) {
+    const x = k % (W + 1), z = Math.floor(k / (W + 1)), quiet = onPath[k] ? .12 : 1;
+    G.carve[k] = carve[k]; if (floor[k] === floor[k]) G.floor[k] = coded(floor[k]);
+    G.spires[k] = unit((noise(x / 4, z / 4, 11) - .4) * 2) * .6 * quiet; G.crystals[k] = unit((noise(x / 6, z / 6, 17) - .58) * 4) * .6 * (onPath[k] ? .4 : 1);
+  }
+  // Last touch: where a floor still drops sheer within one tile, wall that tile up unless a passage needs it.
+  for (let z = 1; z < D - 1; z++) for (let x = 1; x < W - 1; x++) {
+    const c = corners(x, z); if (c.reduce((n, k) => n + G.carve[k], 0) <= 2) continue;
+    const f = c.map(k => G.floor[k] * SPAN); if (Math.max(...f) - Math.min(...f) < 4) continue;
+    for (const k of c) if (!onPath[k]) G.carve[k] = Math.min(G.carve[k], .15);
+  }
+  derive(); regrow(); lastKind = '';
+  return doors.length;
+}
+let seaShown = sea;
+let past = [], lastRun = 0, lastKind = '';
+
+const $ = id => document.getElementById(id);
+const hash = (x, y, z = 0) => { const s = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453; return s - Math.floor(s); };
+const corners = (x, z) => [at(x, z), at(x + 1, z), at(x + 1, z + 1), at(x, z + 1)];
+
+// Move a tile one level. Neighbours follow so no tile ever spans more than one step.
+function sculpt(x, z, dir, more) {
+  if (below) return delve(x, z, dir, more);
+  const four = corners(x, z), hs = four.map(i => H[i]);
+  const t = dir > 0 ? Math.min(...hs) + 1 : Math.max(...hs) - 1;
+  if (t > MAX || t < MIN) return;
+  if (!more) remember();
+  if (!cliffs) F = H.slice();
+  // Neighbours follow once the gap passes one level, or whatever steeper gap was already there.
+  const was = H.slice(), now = H.slice(), queue = four.filter(i => (t - now[i]) * dir > 0);
+  for (const i of queue) now[i] = t;
+  for (let q = 0; q < queue.length; q++) {
+    const c = queue[q], cx = c % (W + 1), cz = Math.floor(c / (W + 1));
+    for (let j = Math.max(0, cz - 1); j <= Math.min(D, cz + 1); j++) for (let i = Math.max(0, cx - 1); i <= Math.min(W, cx + 1); i++) {
+      const n = at(i, j), want = now[c] - dir * Math.max(1, (was[c] - was[n]) * dir);
+      if ((want - now[n]) * dir > 0) { now[n] = want; queue.push(n); }
+    }
+  }
+  now.forEach((h, k) => { if (h !== was[k]) F[k] = h; });
+  derive(); lastKind = ''; save();
+}
+// Heightmap to land: round to whole levels and, with cliffs off, shave anything steeper than one level per tile.
+function derive() {
+  H = F.map(v => Math.min(MAX, Math.max(MIN, Math.round(v))));
+  if (!cliffs) {
+    const pass = (x, z, n) => { for (const [i, j] of n) if (x + i >= 0 && x + i <= W && z + j >= 0 && z + j <= D) H[at(x, z)] = Math.min(H[at(x, z)], H[at(x + i, z + j)] + 1); };
+    for (let z = 0; z <= D; z++) for (let x = 0; x <= W; x++) pass(x, z, [[-1, 0], [-1, -1], [0, -1], [1, -1]]);
+    for (let z = D; z >= 0; z--) for (let x = W; x >= 0; x--) pass(x, z, [[1, 0], [1, 1], [0, 1], [-1, 1]]);
+  }
+  survey(); underworld();
+}
+const undoable = on => { $('undo').disabled = $('undo2').disabled = !on; };
+const remember = () => { past.push({ W, D, sea, lava, cliffs, mouths, F: F.slice(), G: copy(G) }); if (past.length > (F.length > 5000 ? 30 : 100)) past.shift(); undoable(true); };
+
+// A quick run of the same control undoes as one step.
+function rememberRun(kind) {
+  if (kind !== lastKind || Date.now() - lastRun > 900) remember();
+  lastKind = kind; lastRun = Date.now();
+}
+const whole = (v, lo, hi, was) => Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : was;
+const regrow = () => { footing = null; for (const m of chunks) m.stale = true; };
+function setSea(v) {
+  v = whole(v, 0, MAX, sea);
+  if (v !== sea) { rememberRun('sea'); sea = v; regrow(); save(); }
+  showSea();
+}
+const showSea = () => { padDirty = true; $('sea').value = sea; $('sless').disabled = sea <= 0; $('smore').disabled = sea >= MAX; $('lava').value = lava; $('lless').disabled = lava <= LOW; $('lmore').disabled = lava >= 24; };
+
+const noiseFrom = seed => (x, y, o) => {
+  const smooth = t => t * t * (3 - 2 * t), i = Math.floor(x), j = Math.floor(y), u = smooth(x - i), v = smooth(y - j), g = (a, b) => hash(a, b, seed + o);
+  return (g(i, j) * (1 - u) + g(i + 1, j) * u) * (1 - v) + (g(i, j + 1) * (1 - u) + g(i + 1, j + 1) * u) * v;
+};
+// Fill the planting layers from the lie of the land: woods with clearings, rocky uplands, kelp beds.
+function sow() {
+  const noise = noiseFrom(Math.random() * 999), unit = v => Math.min(1, Math.max(0, v));
+  const n = (x, z, o) => noise(x / 6, z / 6, o) * .65 + noise(x / 2.4, z / 2.4, o + 1) * .35;
+  const blank = bare(W, D); for (const k of PLANTS) G[k] = blank[k];
+  for (let z = 0; z <= D; z++) for (let x = 0; x <= W; x++) {
+    const k = at(x, z), a = (H[k] - sea) / SCALE, woods = unit((n(x / SCALE, z / SCALE, 20) - .42) * 4), scrub = unit((n(x / SCALE, z / SCALE, 30) - .35) * 2.4), rocks = unit((n(x / SCALE, z / SCALE, 40) - .35) * 2.4);
+    G.trees[k] = a < 0 ? 0 : a < 1.5 ? woods * .3 : a < 2.5 ? woods * .35 : a < 6 ? woods * .95 : a < 8 ? woods * .55 : woods * .18;
+    G.shrubs[k] = a < -1 ? scrub * .6 : a < 0 ? 0 : a < 1.5 ? scrub * .22 : a < 6 ? scrub * .6 : a < 8 ? scrub * .35 : scrub * .06;
+    G.stones[k] = a < 0 ? rocks * .25 : a < 1.5 ? rocks * .18 : a < 5.5 ? rocks * .12 : a < 9 ? rocks * .7 : rocks * .25;
+  }
+  regrow(); padDirty = true; lastKind = '';
+}
+
+// Random land: rolling hills around the waterline, plus mountains, then the one-level rule.
+function generate() {
+  const seed = Math.random() * 999, U = W / SCALE, V = D / SCALE, tide = sea / SCALE, side = Math.min(U, V), out = [];
+  const noise = noiseFrom(seed);
+  const size = Math.min(10, Math.max(3, side * .3));
+  const fbm = (x, z, o) => noise(x / size, z / size, o) * .6 + noise(x / size * 2.3, z / size * 2.3, o + 1) * .28 + noise(x / 1.7, z / 1.7, o + 2) * .12;
+  const rise = Math.min(14, side * .44 + 2), peaks = [];
+  for (let i = 0; i < Math.max(1, Math.round(U * V / 900)); i++) {
+    const p = k => .5 + (hash(i, k, seed) - .5) * (i ? .72 : .3);
+    peaks.push([p(1) * U, p(2) * V, tide + rise * (i ? .55 + .45 * hash(i, 3, seed) : 1)]);
+  }
+  for (let cz = 0; cz <= D; cz++) for (let cx = 0; cx <= W; cx++) {
+    const x = cx / SCALE, z = cz / SCALE;
+    const edge = Math.min(x, z, U - x, V - z) / side * 2;         // 0 at the rim, 1 in the middle
+    let h = tide - 3 + Math.min(1, edge * 2.2) * 3.4 + (fbm(x, z, 0) - .45) * 9;
+    for (const [px, pz, top] of peaks) {
+      const a = Math.abs(x - px), b = Math.abs(z - pz), d = Math.max(a, b) * .5 + Math.hypot(a, b) * .5;
+      let m = top - d * (cliffs ? 1.3 : .86) - (1 - Math.abs(noise(x / 5, z / 5, 7) * 2 - 1)) * Math.min(3.2, d * .3); const foot = tide + 3.4;
+      if (m < foot) m = foot - (foot - m) * .5;                  // steep above, walkable foothills below
+      h = Math.max(h, m);
+    }
+    out.push(Math.min(MAX, Math.max(MIN, h * SCALE + (noise(cx / 2.6, cz / 2.6, 50) - .5) * 1.1)));
+  }
+  F = out; mouths = []; derive(); sow(); caves();
+}
+
+// Keep the land in this browser between visits.
+const brief = f => f.map(v => Math.round(v * 100) / 100);
+const state = () => ({ scale: SCALE, W, D, sea, lava, cliffs, mouths, F: brief(F), G: Object.fromEntries(KINDS.map(k => [k, brief(G[k])])) });
+let saving = 0;
+function save() {
+  clearTimeout(saving);
+  saving = setTimeout(() => { try { localStorage.setItem('isomerlin', JSON.stringify(state())); } catch {} }, 400);
+}
+
+// Maps from before the person arrived: three times bigger every way, same shape.
+function enlarge(s) {
+  const w = s.W || 3, d = s.D || 3, by = Math.max(1, Math.min(SCALE, Math.floor(LIMIT / Math.max(w, d)))), NW = w * by, ND = d * by, lift = s.sea === undefined ? 5 : 0;
+  const stretch = (f, k) => {
+    const out = [];
+    for (let z = 0; z <= ND; z++) for (let x = 0; x <= NW; x++) {
+      const i = Math.min(w - 1, Math.floor(x / by)), j = Math.min(d - 1, Math.floor(z / by)), u = x / by - i, v = z / by - j, g = (a, b) => f[(j + b) * (w + 1) + i + a];
+      out.push(((g(0, 0) * (1 - u) + g(1, 0) * u) * (1 - v) + (g(0, 1) * (1 - u) + g(1, 1) * u) * v) * k);
+    }
+    return out;
+  };
+  const G = {}; for (const k of KINDS) if (s.G?.[k]?.length === (w + 1) * (d + 1)) G[k] = stretch(s.G[k], 1);
+  return { scale: SCALE, W: NW, D: ND, sea: (s.sea ?? 3) * SCALE, lava: (s.lava ?? -3) * SCALE, cliffs: s.cliffs ?? true, F: stretch((s.F || s.H).map(h => Math.min(20, h + lift)), SCALE), G: s.G ? G : null, past: [] };
+}
+
+// Swap in a map of another size. Land that exists in both keeps its drawn height; new land rises into place.
+function adopt(w, d, heights, grown) {
+  const old = shown, ow = W, od = D;
+  focus[0] += (w - W) / 2; focus[1] += (d - D) / 2;
+    if (!grown) {                               // keep what was planted on the land that remains
+    grown = bare(w, d);
+    for (const k of KINDS) for (let z = 0; z <= Math.min(d, D); z++) for (let x = 0; x <= Math.min(w, W); x++) grown[k][z * (w + 1) + x] = G[k][at(x, z)];
+  }
+  W = w; D = d; F = heights; G = grown; derive();
+  shown = H.map((h, k) => { const x = k % (w + 1), z = Math.floor(k / (w + 1)); return x <= ow && z <= od ? old[z * (ow + 1) + x] : 0; });
+  hover = [-9, -9]; rebuild = true; $('mapw').value = W; $('maph').value = D;
+  $('wless').disabled = W <= 1; $('wmore').disabled = W >= LIMIT; $('hless').disabled = D <= 1; $('hmore').disabled = D >= LIMIT;
+}
+function resize(w, d) {
+  w = whole(w, 1, LIMIT, W); d = whole(d, 1, LIMIT, D);
+  if (w === W && d === D) { $('mapw').value = W; $('maph').value = D; return; }
+  rememberRun('size');
+  const out = [];
+  for (let z = 0; z <= d; z++) for (let x = 0; x <= w; x++) out.push(F[at(Math.min(x, W), Math.min(z, D))]);
+  mouths = []; adopt(w, d, out); save();
+}
+
+// Which diagonal to fold a tile along: keep three level corners in one flat triangle.
+// A tile's top is the land, or the cave floor where nothing covers it.
+const heading = (x, z) => open[z * W + x] ? CF : aim, drawn = (x, z) => open[z * W + x] ? caveShown : shown;
+function foldBD(x, z, T = heading(x, z)) {
+  const [a, b, c, d] = corners(x, z).map(i => T[i]), ac = Math.abs(a - c), bd = Math.abs(b - d);
+  return bd === ac ? b + d > a + c : bd < ac;
+}
+function tris(x, z, S = drawn(x, z), T = heading(x, z)) {
+  const p = [[x, z], [x + 1, z], [x + 1, z + 1], [x, z + 1]].map(([i, j]) => [i, S[at(i, j)] * STEP, j]);
+  return foldBD(x, z, T) ? [[p[0], p[1], p[3]], [p[1], p[2], p[3]]] : [[p[0], p[1], p[2]], [p[0], p[2], p[3]]];
+}
+function surface(x, z, u, v, S = drawn(x, z), T = heading(x, z)) {
+  const [a, b, c, d] = corners(x, z).map(i => S[i] * STEP);
+  if (foldBD(x, z, T)) return u + v < 1 ? a + (b - a) * u + (d - a) * v : c + (d - c) * (1 - u) + (b - c) * (1 - v);
+  return u > v ? a + (b - a) * u + (c - b) * v : a + (c - d) * u + (d - a) * v;
+}
+
+/* ---------- mesh: position(3) normal(3) material depthBelowTurf ---------- */
+const GRASS = 0, SOIL = 1, ROCK = 2, TUFT = 3, BLOOM = 4, WATER = 5;
+function normal(a, b, c) {
+  const u = b.map((v, i) => v - a[i]), w = c.map((v, i) => v - a[i]);
+  let n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]];
+  const l = Math.hypot(...n) || 1; n = n.map(v => v / l);
+  return n[1] < 0 ? n.map(v => -v) : n;
+}
+// Grows one scratch buffer instead of pushing to arrays; painting rebuilds a lot of land per frame.
+const writer = () => ({ a: new Float32Array(1 << 15), n: 0 });
+const done = o => o.a.subarray(0, o.n);
+function vert(o, p, n, m, k) {
+  if (o.n + 8 > o.a.length) { const b = new Float32Array(o.a.length * 2); b.set(o.a); o.a = b; }
+  const a = o.a, i = o.n; o.n += 8;
+  a[i] = p[0]; a[i + 1] = p[1]; a[i + 2] = p[2]; a[i + 3] = n[0]; a[i + 4] = n[1]; a[i + 5] = n[2]; a[i + 6] = m; a[i + 7] = k;
+}
+const land = writer();
+const quad = (o, a, b, c, d, n, m, da = 0, dc = 0) => {
+  for (const [p, k] of [[a, da], [b, da], [c, dc], [a, da], [c, dc], [d, dc]]) vert(o, p, n, m, k);
+};
+function box(o, x, y, z, w, h, m, open = [], k = 0) {
+  const X = x + w, Y = y + h, Z = z + w;
+  if (!open[0]) quad(o, [x, y, z], [x, y, Z], [x, Y, Z], [x, Y, z], [-1, 0, 0], m, k, k);
+  if (!open[1]) quad(o, [X, y, z], [X, y, Z], [X, Y, Z], [X, Y, z], [1, 0, 0], m, k, k);
+  if (!open[2]) quad(o, [x, y, z], [X, y, z], [X, Y, z], [x, Y, z], [0, 0, -1], m, k, k);
+  if (!open[3]) quad(o, [x, y, Z], [X, y, Z], [X, Y, Z], [x, Y, Z], [0, 0, 1], m, k, k);
+  if (!open[4]) quad(o, [x, Y, z], [X, Y, z], [X, Y, Z], [x, Y, Z], [0, 1, 0], m, k, k);
+}
+// The ragged underside: one hanging column of voxels per quarter tile.
+const rockDeep = () => 3 * Math.sqrt(Math.min(W, D) / 3);     // world units at the deepest point
+function buildRock() {
+  const VX = Math.min(W, D) > 40 ? VOX * 2 : VOX, o = writer(), A = W / VX, B = D / VX, ma = (A - 1) / 2, mb = (B - 1) / 2, top = rockDeep() / VX, lump = Math.max(0, Math.min(W, D) - 3) * .35;
+  const deep = new Int16Array((A + 2) * (B + 2)), depth = (i, j) => deep[(j + 1) * (A + 2) + i + 1];
+  for (let j = 0; j < B; j++) for (let i = 0; i < A; i++) {
+    const u = Math.abs(i - ma) / (ma + .5), v = Math.abs(j - mb) / (mb + .5), r = Math.max(u, v) * .6 + Math.hypot(u, v) * .4;
+    deep[(j + 1) * (A + 2) + i + 1] = Math.max(0, Math.round((1.08 - r) * top * .95 + (hash(i, j) - .5) * 3.2 + (hash(i >> 2, j >> 2, 5) - .5) * lump));
+  }
+  for (let j = 0; j < B; j++) for (let i = 0; i < A; i++) {
+    const inset = Math.min(i, j, A - 1 - i, B - 1 - j);
+    // anything nearer the floor than this is hidden by the island's own edge from every angle
+    for (let k = Math.max(0, Math.floor(inset * Math.tan(PITCH)) - 1); k < depth(i, j); k++)
+      box(o, i * VX, FLOOR - (k + 1) * VX, j * VX, VX, VX, ROCK,
+        [depth(i - 1, j) > k, depth(i + 1, j) > k, depth(i, j - 1) > k, depth(i, j + 1) > k, true]);
+  }
+  // crumbs that broke loose
+  const q = rockDeep() / 3;
+  for (const [x, y, z, s] of [[-.7, -1.3, .77, .25], [W + .5, -1.8, .63, .25], [W * .9, -2.4, 1.07, .125], [-.35, -2.1, 1, .125], [W + .4, -.9, -.17, .125], [W * .13, -2.9, .87, .125]])
+    box(o, x, y * q, z * D, s, s, ROCK);
+  return done(o);
+}
+/* ---------- things that grow or sit on the land ---------- */
+const PROP = 6;                               // carries its own colour, packed into the last attribute
+const CAVE = 7, LAVA = 8, GLOW = 9;
+function prism(o, cx, y, cz, wx, h, wz, color, PROP = 6) {
+  const x = cx - wx / 2, X = cx + wx / 2, z = cz - wz / 2, Z = cz + wz / 2, Y = y + h, c = color;
+  quad(o, [x, y, z], [x, y, Z], [x, Y, Z], [x, Y, z], [-1, 0, 0], PROP, c, c); quad(o, [X, y, z], [X, y, Z], [X, Y, Z], [X, Y, z], [1, 0, 0], PROP, c, c);
+  quad(o, [x, y, z], [X, y, z], [X, Y, z], [x, Y, z], [0, 0, -1], PROP, c, c); quad(o, [x, y, Z], [X, y, Z], [X, Y, Z], [x, Y, Z], [0, 0, 1], PROP, c, c);
+  quad(o, [x, Y, z], [X, Y, z], [X, Y, Z], [x, Y, Z], [0, 1, 0], PROP, c, c);
+}
+const pick = (list, v) => list[Math.min(list.length - 1, Math.floor(v * list.length))];
+const OAK = [0x4d8f35, 0x5a9c3a, 0x437f3a, 0x6aa53f, 0x3f8a46], PINE = [0x2f6b45, 0x2a5f42, 0x3a7549];
+function palm(o, x, y, z, s, v) {
+  const lean = (v - .5) * .9, g = pick([0x5fa544, 0x74b04a, 0x4f9a4c], v), dark = 0x467f3c;
+  for (let i = 0; i < 4; i++) prism(o, x + lean * (i / 3) ** 1.5, y - (i ? 0 : .4) + i * .85 * s, z, (.3 - i * .025) * s, .87 * s + (i ? 0 : .4), (.3 - i * .025) * s, i % 2 ? 0xa98552 : 0x97733f);
+  const a = x + lean, t = y + 3.4 * s;
+  prism(o, a, t - .25 * s, z, .5 * s, .26 * s, .5 * s, 0x6b4a2c); prism(o, a, t, z, .8 * s, .2 * s, .8 * s, g);
+  for (const [i, j] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    prism(o, a + i * .78 * s, t + .02, z + j * .78 * s, (i ? .95 : .34) * s, .13 * s, (j ? .95 : .34) * s, g);
+    prism(o, a + i * 1.42 * s, t - .24 * s, z + j * 1.42 * s, (i ? .5 : .28) * s, .22 * s, (j ? .5 : .28) * s, dark);
+  }
+  for (const [i, j] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) { prism(o, a + i * .55 * s, t - .06, z + j * .55 * s, .46 * s, .12 * s, .46 * s, dark); prism(o, a + i * .9 * s, t - .3 * s, z + j * .9 * s, .34 * s, .2 * s, .34 * s, g); }
+}
+function oak(o, x, y, z, s, v) {
+  const n = Math.floor(v * 7 % 1 * OAK.length), gold = v > .96, g = gold ? 0xd08a3c : OAK[n], k = gold ? 0xb9702f : OAK[(n + 2) % OAK.length], t = (v * 31 % 1 - .5) * .5;
+  prism(o, x, y - .4, z, .42 * s, 2.5 * s + .4, .42 * s, 0x6d4a30); prism(o, x + .3 * s, y + 1.5 * s, z, .5 * s, .2 * s, .2 * s, 0x5f402a);
+  prism(o, x, y + 2.2 * s, z, 2.3 * s, 1.15 * s, 2.2 * s, g); prism(o, x + t, y + 3.3 * s, z - t, 1.5 * s, .75 * s, 1.5 * s, g);
+  prism(o, x + 1.05 * s, y + 2.45 * s, z + .2 * s, .9 * s, .75 * s, 1.3 * s, k); prism(o, x - 1.05 * s, y + 2.6 * s, z - .2 * s, .8 * s, .75 * s, 1.2 * s, k);
+  prism(o, x - .2 * s, y + 2.4 * s, z + 1.05 * s, 1.3 * s, .75 * s, .8 * s, k); prism(o, x + .2 * s, y + 2.65 * s, z - 1.05 * s, 1.2 * s, .7 * s, .8 * s, k);
+  prism(o, x - t, y + 4 * s, z + t, .7 * s, .3 * s, .7 * s, k);
+}
+function pine(o, x, y, z, s, v, snow) {
+  const n = Math.floor(v * 5 % 1 * 3);
+  prism(o, x, y - .4, z, .34 * s, 1.5 * s + .4, .34 * s, 0x5a4030);
+  [2.3, 1.95, 1.6, 1.2, .8, .4].forEach((w, i) => {
+    const b = y + (.95 + i * .74) * s; prism(o, x, b, z, w * s, .5 * s, w * s, PINE[(n + i) % 3]); prism(o, x, b + .5 * s, z, w * .72 * s, .26 * s, w * .72 * s, snow ? 0xe6eef6 : PINE[(n + i + 1) % 3]);
+  });
+}
+const density = (k, x, z) => corners(x, z).reduce((n, i) => n + G[k][i], 0) / 4;
+// One candidate trunk per 3x3 tiles, so a full forest closes its canopy but can still be walked through.
+function treeAt(x, z) {
+  const i = Math.floor(x / 3), j = Math.floor(z / 3);
+  if (x !== i * 3 + Math.floor(hash(i, j, 50) * 3) || z !== j * 3 + Math.floor(hash(j, i, 51) * 3) || open[z * W + x] || cleared(at(x, z))) return false;
+  const four = corners(x, z).map(k => H[k]);
+  return Math.min(...four) >= sea && Math.max(...four) - Math.min(...four) <= 4 && hash(i, j, 52) < density('trees', x, z) * (crag[z * W + x] ? .4 : 1.1);
+}
+let glade = { of: null, n: 0, set: new Set() };
+const cleared = k => { if (glade.of !== mouths || glade.n !== mouths.length) glade = { of: mouths, n: mouths.length, set: new Set(mouths.map(m => m[0])) }; return glade.set.has(k); };
+const spireAt = (x, z) => hash(x, z, 109) < density('spires', x, z) * .34;
+// Decide what this tile carries. Same paint, different ground, different plant.
+function plant(o, x, z, four, steep) {
+  const lv = (four.reduce((n, h) => n + h, 0) / 4 - sea) / SCALE;
+  if (treeAt(x, z)) {
+    const q = hash(x, z, 56), s = .85 + hash(z, x, 58) * .4, y = surface(x, z, .5, .5);
+    if (lv < 1.6) palm(o, x + .5, y, z + .5, s, q); else if (lv < 5 + q * 1.5) oak(o, x + .5, y, z + .5, s, q); else pine(o, x + .5, y, z + .5, s, q, lv > 8.4);
+  }
+  const shrubs = density('shrubs', x, z), stones = density('stones', x, z);
+  if (shrubs > .02 && !steep && !crag[z * W + x] && hash(x, z, 60) < shrubs * .5) {
+    const u = .3 + hash(x, z, 64) * .4, v = .3 + hash(z, x, 68) * .4, q = hash(x, z, 72), y = surface(x, z, u, v), deep = seaShown * STEP - y, X = x + u, Z = z + v;
+    if (deep > .5) {                                              // kelp, kept below the surface
+      const g = pick([0x3f7a3a, 0x5b7f35, 0x2f6b4a], q), h = Math.min(.7 + q * 2, deep - .25);
+      prism(o, X, y - .1, Z, .12, h + .1, .12, g); prism(o, X + .25, y - .1, Z + .12, .1, h * .7 + .1, .1, g); prism(o, X - .1, y - .1, Z + .28, .1, h * .5 + .1, .1, g);
+    } else if (deep > 0) {}
+    else if (lv < 1.6) for (let k = 0; k < 5; k++) prism(o, X + (hash(x, k, z) - .5) * .5, y - .1, Z + (hash(k, z, x) - .5) * .5, .07, .4 + hash(k, x, z) * .45, .07, k % 2 ? 0xb9b15a : 0xa3a552);
+    else {
+      const g = lv > 8.4 ? 0xc3d3d6 : lv > 5.5 ? pick([0x5c7a45, 0x6b7f4c], q) : pick([0x3f8238, 0x57953a, 0x4a8c46, 0x6d9c3c], q), w = .5 + q * .35;
+      prism(o, X, y - .15, Z, w, .15 + w * .7, w, g); prism(o, X + w * .42, y - .15, Z - w * .3, w * .7, .15 + w * .45, w * .7, g); prism(o, X - w * .35, y - .15, Z + w * .4, w * .6, .15 + w * .35, w * .6, g);
+      if (q > .65 && lv < 5.6) { const c = pick([0xd9485f, 0xf2e27a, 0xc58be0], q * 13 % 1); prism(o, X - w * .25, y + w * .68, Z + w * .2, .13, .1, .13, c); prism(o, X + w * .25, y + w * .68, Z + w * .05, .13, .1, .13, c); prism(o, X + w * .45, y + w * .43, Z - w * .25, .13, .1, .13, c); }
+    }
+  }
+  if (stones > .02) for (let k = 0; k < 2; k++) {
+    if (hash(x, z, 80 + k) > stones * .42) continue;
+    const u = .2 + hash(x, z, 84 + k) * .6, v = .2 + hash(z, x, 88 + k) * .6, q = hash(x, z, 92 + k), big = q > .82, w = big ? .8 + (q - .82) * 3 : .16 + q * .35, y = surface(x, z, u, v);
+    const g = lv < 2 ? pick([0xa79a86, 0x93897c, 0xb8ab93], q * 9 % 1) : pick([0x7d7b84, 0x8f8d95, 0x6c6a75], q * 9 % 1);
+    prism(o, x + u, y - .3, z + v, w, .3 + w * .6, w * .85, g);
+    if (big) { prism(o, x + u + w * .45, y - .3, z + v + w * .3, w * .55, .3 + w * .28, w * .55, g); prism(o, x + u - w * .1, y + w * .6, z + v, w * .6, w * .2, w * .5, g); }
+    if (lv > 8.6) prism(o, x + u, y + w * .6, z + v, w * .9, .05, w * .75, 0xeef3f9);
+  }
+}
+
+// One cave tile: its floor, and a face wherever rock, or the edge of a roof, stands beside it.
+function cavern(o, x, z) {
+  const t = z * W + x, c = corners(x, z), P = [[x, z], [x + 1, z], [x + 1, z + 1], [x, z + 1]], sky = open[t];
+  for (const q of tris(x, z, caveShown, CF)) { const n = normal(...q); for (const p of q) vert(o, p, n, CAVE, lit[at(p[0], p[2])]); }
+  [[0, -1], [1, 0], [0, 1], [-1, 0]].forEach(([i, j], e) => {
+    const f = (e + 1) % 4, n = t + j * W + i, joins = cave[n]; if (joins && !(sky && !open[n])) return;
+    const face = k => {
+      const g = c[k], roof = sky ? shown[g] : Math.min(shown[g], caveShown[g] + 7), foot = joins ? Math.min(roof, caveShown[g] + ROOF - .6) : caveShown[g];
+      return { hi: [P[k][0], roof * STEP, P[k][1]], lo: [P[k][0], foot * STEP, P[k][1]], d: (roof - foot) * STEP, l: lit[g] };
+    };
+    const a = face(e), b = face(f), earth = sky && !below && a.d >= 0 && b.d >= 0, m = earth ? SOIL : CAVE, nn = [-i, 0, -j];
+    for (const [w, p] of [[a, 'hi'], [b, 'hi'], [b, 'lo'], [a, 'hi'], [b, 'lo'], [a, 'lo']]) vert(o, w[p], nn, m, earth ? (p === 'hi' ? 0 : w.d) : w.l);
+  });
+  if (!sky) return;
+  const u = .5, v = .5, q = hash(x, z, 106), X = x + u, Z = z + v, y = surface(x, z, u, v);
+  if (y < lava * STEP - .05) return;
+  if (spireAt(x, z)) {                                            // stalagmite: a stack that narrows
+    const s = .7 + q * 1.1, w = .42 + q * .3;
+    [[1, .5], [.74, .5], [.5, .5], [.3, .45], [.14, .35]].reduce((b, [k, h], i) => { prism(o, X + (hash(x, i, z) - .5) * .08, b, Z + (hash(z, i, x) - .5) * .08, w * k, h * s + (i ? 0 : .3), w * k, 1, CAVE); return b + h * s + (i ? 0 : .3); }, y - .3);
+    if (q > .55) prism(o, X + .38, y - .3, Z + .3, .22, .3 + .5 * s, .22, 1, CAVE);
+  } else if (hash(x, z, 112) < density('crystals', x, z) * .3) {
+    if (q < .35) for (const [a, b, h] of [[0, 0, .75], [.32, .2, .45], [-.22, .3, .3]]) { prism(o, X + a, y - .1, Z + b, .1, h + .1, .1, 0xcfc4b4); prism(o, X + a, y + h, Z + b, h * .75, .14, h * .75, 0x58e0b0, GLOW); prism(o, X + a, y + h + .14, Z + b, h * .42, .09, h * .42, 0x9af5d2, GLOW); }
+    else { const g = pick([0x57d8f0, 0x8f86ff, 0xe070e8], hash(x >> 3, z >> 3, 7)); for (const [a, b, w, h] of [[0, 0, .26, .9], [.28, .12, .18, .55], [-.2, .26, .16, .42], [-.1, -.28, .15, .62]]) prism(o, X + a, y - .2, Z + b, w, .2 + h * (.7 + q * .7), w, g, GLOW); }
+  }
+}
+
+/* ---------- the person ---------- */
+const FOLK = 10;
+const folk = { x: 0, z: 0, y: 0, t: -1, l: 0, face: Math.PI / 4, look: Math.PI / 4, path: [], step: null, stride: 0, gait: 0 };
+// Crags: ground too steep to walk. Worked out as whole patches, never stray tiles, and drawn as bare
+// rock, so what blocks the person and what looks like it should are always the same thing.
+const TOOSTEEP = 1, CLIFF = 4;                // levels per tile across a hillside; levels within one tile
+let crag = new Uint8Array(0);
+function survey() {
+  const n = W * D, gx = new Float32Array(n), gz = new Float32Array(n), cliff = new Uint8Array(n), out = new Uint8Array(n);
+  for (let z = 0, t = 0; z < D; z++) for (let x = 0; x < W; x++, t++) {
+    const k = at(x, z), a = H[k], b = H[k + 1], d = H[k + W + 1], c = H[k + W + 2];
+    gx[t] = (b + c - a - d) / 2; gz[t] = (d + c - a - b) / 2; cliff[t] = Math.max(a, b, c, d) - Math.min(a, b, c, d) >= CLIFF ? 1 : 0;
+  }
+  for (let z = 0, t = 0; z < D; z++) for (let x = 0; x < W; x++, t++) {                  // the lie of the hillside over 5x5 tiles, ignoring sheer drops
+    let u = 0, v = 0, c = 0;
+    for (let j = Math.max(0, z - 2); j <= Math.min(D - 1, z + 2); j++) for (let i = Math.max(0, x - 2); i <= Math.min(W - 1, x + 2); i++) { const q = j * W + i; if (!cliff[q]) { u += gx[q]; v += gz[q]; c++; } }
+    out[t] = c && Math.hypot(u, v) / c > TOOSTEEP ? 1 : 0;
+  }
+  const seen = new Uint8Array(n);             // small steep specks become walkable, small ledges inside a crag become rock
+  for (let s = 0; s < n; s++) if (!seen[s]) {
+    const v = out[s], patch = [s]; seen[s] = 1;
+    for (let q = 0; q < patch.length; q++) { const t = patch[q], x = t % W; for (const m of [x ? t - 1 : -1, x < W - 1 ? t + 1 : -1, t - W, t + W]) if (m >= 0 && m < n && !seen[m] && out[m] === v) { seen[m] = 1; patch.push(m); } }
+    if (patch.length < (v ? 40 : 25) && patch.length < n / 4) for (const t of patch) out[t] = v ? 0 : 1;
+  }
+  for (let t = 0; t < n; t++) if (cliff[t]) out[t] = 1;
+  if (chunks.length && crag.length === n) for (const m of chunks) for (let z = m.z * CH; z < Math.min(D, m.z * CH + CH) && !m.stale; z++) for (let x = m.x * CH; x < Math.min(W, m.x * CH + CH); x++) if (out[z * W + x] !== crag[z * W + x]) { m.stale = true; break; }
+  crag = out;
+}
+// Where feet can stand: layer 0 is the land, layer 1 the cave floor. NaN means no footing.
+function stand(x, z, l) {
+  if (x < 0 || z < 0 || x >= W || z >= D) return NaN;
+  footing ??= new Float32Array(W * D * 2).fill(-999);
+  const t = z * W + x, k = t * 2 + l; if (footing[k] !== -999) return footing[k];
+  const mean = f => corners(x, z).reduce((n, i) => n + f[i], 0) / 4; let h;
+  if (l) { h = cave[t] ? mean(CF) : NaN; if (h < lava + .4 || spireAt(x, z) && open.length && cave[t]) h = NaN; }
+  else { h = cave[t] && thin[t] ? NaN : mean(H); if (h < sea - 1.6 || treeAt(x, z) || crag[t]) h = NaN; }     // ankle-deep is fine
+  return footing[k] = h;
+}
+// One step in any of eight directions: climbs of up to 3 levels, 4 on the diagonal, and no squeezing past corners.
+function stepTo(x, z, l, i, j) {
+  // Open land has no hidden limits: if neither tile is crag, the step is fine. Caves keep the tighter one.
+  const h = stand(x, z, l), ok = (a, b, most) => { for (const n of [l, 1 - l]) if (Math.abs(stand(a, b, n) - h) <= (l || n ? most : 8)) return n; return -1; };
+  if (i && j && (ok(x + i, z, 4) < 0 || ok(x, z + j, 4) < 0)) return -1;
+  return ok(x + i, z + j, i && j ? 4 : 3);
+}
+const EIGHT = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]];
+// Shortest way to a tile, or to the nearest spot that can be reached.
+function route(gx, gz, gl) {
+  const from = folk.step || folk, begin = (Math.floor(from.z) * W + Math.floor(from.x)) * 2 + from.l, back = new Int32Array(W * D * 2).fill(-1), queue = [begin];
+  back[begin] = begin; let best = begin, near = 1e9;
+  for (let q = 0; q < queue.length; q++) {
+    const n = queue[q], l = n & 1, t = n >> 1, x = t % W, z = (t - x) / W, d = Math.hypot(x - gx, z - gz) + (l === gl ? 0 : 1.5);
+    if (d < near) { near = d; best = n; if (!d) break; }
+    for (const [i, j] of EIGHT) { const m = stepTo(x, z, l, i, j); if (m < 0) continue; const k = ((z + j) * W + x + i) * 2 + m; if (back[k] < 0) { back[k] = n; queue.push(k); } }
+  }
+  const out = []; for (let n = best; n !== begin; n = back[n]) { const t = n >> 1; out.push({ x: t % W + .5, z: Math.floor(t / W) + .5, l: n & 1 }); }
+  folk.path = out.reverse();
+}
+let within = null, judged = null;             // every tile the person can walk to, worked out again only after the ground changes
+function reachable(x, z) {
+  if (folk.t < 0) return false;
+  if (!within || judged !== footing || !footing) {
+    const from = folk.step || folk, begin = (Math.floor(from.z) * W + Math.floor(from.x)) * 2 + from.l, queue = [begin]; within = new Uint8Array(W * D * 2); within[begin] = 1;
+    for (let q = 0; q < queue.length; q++) { const n = queue[q], t = n >> 1, X = t % W, Z = (t - X) / W; for (const [i, j] of EIGHT) { const m = stepTo(X, Z, n & 1, i, j); if (m < 0) continue; const k = ((Z + j) * W + X + i) * 2 + m; if (!within[k]) { within[k] = 1; queue.push(k); } } }
+    judged = footing;
+  }
+  const t = z * W + x; return !!within[t * 2 + (open[t] ? 1 : 0)];
+}
+function settle() {                           // put the person somewhere sensible, by a cave mouth if there is one
+  let door = null, best = null, near = 1e9;
+  for (let z = 1; z < D - 1; z++) for (let x = 1; x < W - 1; x++) { const t = z * W + x; if (cave[t] && thin[t] && (cave[t - 1] && !thin[t - 1] || cave[t - W] && !thin[t - W] || cave[t + 1] && !thin[t + 1] || cave[t + W] && !thin[t + W]) && (!door || x + z > door[0] + door[1])) door = [x, z]; }
+  if (door) {                                 // step out of the door and stop on the clear ground in front
+    const begin = (door[1] * W + door[0]) * 2 + 1, seen = new Set([begin]), queue = [begin];
+    for (let q = 0; q < queue.length && q < 3000; q++) {
+      const n = queue[q], t = n >> 1, x = t % W, z = (t - x) / W, far = Math.hypot(x - door[0], z - door[1]);
+      if (!(n & 1) && far >= 4.5 && cleared(at(x, z)) && stand(x, z, 0) >= sea && !cave[t]) { best = [x, z]; break; }
+      for (const [i, j] of EIGHT) { const m = stepTo(x, z, n & 1, i, j); if (m < 0) continue; const k = ((z + j) * W + x + i) * 2 + m; if (!seen.has(k)) { seen.add(k); queue.push(k); } }
+    }
+  }
+  const [cx, cz] = door || [W * .55, D * .6];
+  if (!best) for (let z = 0; z < D; z++) for (let x = 0; x < W; x++) {
+    if (!(stand(x, z, 0) >= sea)) continue;
+    const d = Math.abs(Math.hypot(x - cx, z - cz) - (door ? 5 : 0)) - (door && x + z > cx + cz ? 2 : 0); if (d < near) { near = d; best = [x, z]; }
+  }
+  within = null; folk.path = []; folk.step = null; folk.t = best ? 1 : -1;
+  if (best) { folk.x = best[0] + .5; folk.z = best[1] + .5; folk.l = 0; }
+}
+const footY = () => { const x = Math.min(W - 1, Math.floor(folk.x)), z = Math.min(D - 1, Math.floor(folk.z)), l = folk.l && cave[z * W + x]; return surface(x, z, folk.x - x, folk.z - z, l ? caveShown : shown, l ? CF : aim); };
+const keys = new Set();
+let steer = null, steered = 0, walking = false;
+const STEPTIME = .3;                          // seconds per tile. UO runs at .2 and walks at .4
+function live1(t, dt) {
+  if (folk.t < 0 || !folk.step && !(stand(Math.floor(folk.x), Math.floor(folk.z), folk.l) === stand(Math.floor(folk.x), Math.floor(folk.z), folk.l))) settle();
+  if (folk.t < 0) return;
+  if (steer && t - steered > .22) { steered = t; const g = tileAt(...steer); if (g) route(g[0], g[1], open[g[1] * W + g[0]] ? 1 : 0); }
+  if (!folk.step) {
+    const x = Math.floor(folk.x), z = Math.floor(folk.z);
+    if (walking && keys.size) {                                   // screen directions, snapped to the nearest of eight
+      folk.path = [];
+      const sx = (keys.has('r') ? 1 : 0) - (keys.has('l') ? 1 : 0), sy = (keys.has('d') ? 1 : 0) - (keys.has('u') ? 1 : 0);
+      if (sx || sy) {
+        const a = Math.round(Math.atan2(-sx * Math.sin(goal) + sy * Math.cos(goal), sx * Math.cos(goal) + sy * Math.sin(goal)) / (Math.PI / 4));
+        for (const turn of [0, 1, -1]) { const b = (a + turn) * Math.PI / 4, i = Math.round(Math.cos(b)), j = Math.round(Math.sin(b)), m = stepTo(x, z, folk.l, i, j); if (m >= 0) { folk.path = [{ x: x + i + .5, z: z + j + .5, l: m }]; break; } }
+      }
+    }
+    const n = folk.path.shift();
+    if (n && stepTo(x, z, folk.l, Math.floor(n.x) - x, Math.floor(n.z) - z) === n.l) folk.step = { ...n, fx: folk.x, fz: folk.z, p: folk.spare || 0 }; else folk.path = [];
+    folk.spare = 0;
+  }
+  const s = folk.step;
+  if (s) {
+    s.p += dt / STEPTIME; const p = Math.min(1, s.p); if (p >= .5) folk.l = s.l;
+    folk.x = s.fx + (s.x - s.fx) * p; folk.z = s.fz + (s.z - s.fz) * p; folk.face = Math.atan2(s.x - s.fx, s.z - s.fz); folk.stride += dt / STEPTIME / TALL ** .6;
+    if (s.p >= 1) { folk.spare = Math.min(.9, s.p - 1); folk.step = null; }
+  }
+  folk.gait += ((s ? 1 : 0) - folk.gait) * Math.min(1, dt * 12);
+  let spin = folk.face - folk.look; spin = Math.atan2(Math.sin(spin), Math.cos(spin)); folk.look += spin * Math.min(1, dt * 16);
+  const y = footY(); folk.y += (y - folk.y) * Math.min(1, Math.abs(y - folk.y) > 3 ? 1 : dt * 18);
+  if (walking) {                              // the roof comes off when you step under it
+    const i = Math.floor(folk.z) * W + Math.floor(folk.x), under = !!(folk.l && cave[i] && !thin[i]);
+    if (under) {
+      const level = corners(Math.floor(folk.x), Math.floor(folk.z)).reduce((n, k) => n + CF[k], 0) / 4;
+      if (feet === null || lamp === null || facing !== goal || Math.abs(level - feet) >= 1.5 || Math.max(Math.abs(i % W - lamp % W), Math.abs(Math.floor(i / W) - Math.floor(lamp / W))) >= 2) { feet = level; lamp = i; if (below) underworld(); }
+    } else feet = lamp = null;
+    if (under !== below) descend(under);
+  }
+}
+// Boxes that swing from their top edge, turned to face the way the person is going.
+function limb(o, x, y, z, w, h, d, color, swing = 0) {
+  const c = Math.cos(folk.look), s = Math.sin(folk.look), cs = Math.cos(swing), sn = Math.sin(swing);
+  const spin = ([a, b, e]) => { const b1 = b * cs - e * sn, e1 = b * sn + e * cs; return [a * c + e1 * s, b1, -a * s + e1 * c]; };
+  const pt = (a, b, e) => { const q = spin([a * w / 2, b * h, e * d / 2]); const ox = x * c + z * s, oz = -x * s + z * c; return [folk.x + (ox + q[0]) * TALL, folk.y + (y + q[1]) * TALL, folk.z + (oz + q[2]) * TALL]; };
+  const side = (A, B, C, E, n) => quad(o, A, B, C, E, spin(n), FOLK, color, color);
+  const p = [pt(-1, 0, -1), pt(1, 0, -1), pt(1, 0, 1), pt(-1, 0, 1), pt(-1, -1, -1), pt(1, -1, -1), pt(1, -1, 1), pt(-1, -1, 1)];
+  side(p[0], p[1], p[2], p[3], [0, 1, 0]); side(p[0], p[1], p[5], p[4], [0, 0, -1]); side(p[3], p[2], p[6], p[7], [0, 0, 1]); side(p[0], p[3], p[7], p[4], [-1, 0, 0]); side(p[1], p[2], p[6], p[5], [1, 0, 0]);
+}
+const body = writer();
+function buildFolk(px, t) {
+  const o = body; o.n = 0; if (folk.t < 0) return done(o);
+  const a = Math.sin(folk.stride * 1.55) * .75 * folk.gait, hop = Math.abs(Math.cos(folk.stride * 1.55)) * .06 * folk.gait, skin = 0xd9a577, tunic = 0x2f6f8f, hose = 0x8a6b48, boot = 0x4a3324, hair = 0x5b3420;
+  for (const k of [-1, 1]) { limb(o, k * .15, .9 + hop, 0, .23, .62, .26, hose, a * k); const f = .55; limb(o, k * .15, .9 + hop - f * Math.cos(a * k), -f * Math.sin(a * k) * -1 * -1, .25, .36, .32, boot, a * k * .8); }
+  limb(o, 0, 1.62 + hop, 0, .58, .62, .34, tunic); limb(o, 0, 1.06 + hop, 0, .62, .28, .4, tunic); limb(o, 0, 1.1 + hop, 0, .6, .1, .38, 0x3a2618);
+  for (const k of [-1, 1]) limb(o, k * .38, 1.6 + hop, 0, .18, .62, .22, k < 0 ? tunic : tunic, -a * k);
+  for (const k of [-1, 1]) limb(o, k * .38, 1.6 + hop - .6 * Math.cos(a * k), .6 * Math.sin(a * k), .16, .16, .18, skin, -a * k);
+  limb(o, 0, 1.62 + hop, -.24, .6, 1.02, .08, 0x9c3340, .1 + folk.gait * .28);                                              // cloak
+  limb(o, 0, 2.04 + hop, .02, .36, .4, .36, skin); limb(o, 0, 2.12 + hop, -.02, .42, .16, .42, hair); limb(o, 0, 2.02 + hop, -.18, .42, .34, .1, hair);
+  for (const k of [-1, 1]) limb(o, k * .09, 1.9 + hop, .205, .06, .07, .02, 0x22180f);
+  if (px < 15) { const m = 8 / px, y = folk.y + 2.6 * TALL + m * (.5 + .25 * Math.sin(t * 4)); prism(o, folk.x, y, folk.z, m * .7, m * .7, m * .7, 0xffe36b, GLOW); prism(o, folk.x, y - m * .4, folk.z, m * .35, m * .4, m * .35, 0xffe36b, GLOW); }   // marker, when too small to spot
+  return done(o);
+}
+
+// The surface is cut into 8x8-tile chunks so sculpting only rebuilds the land that moved.
+const CH = 8;
+function buildChunk(cx, cz) {
+  const o = land; o.n = 0;
+  const tufts = W * D > 6000 ? 2 : 4;
+  const x1 = Math.min(W, cx * CH + CH), z1 = Math.min(D, cz * CH + CH);
+  for (let z = cz * CH; z < z1; z++) for (let x = cx * CH; x < x1; x++) {
+    if (cave[z * W + x]) { cavern(o, x, z); if (open[z * W + x]) continue; }
+    const sliced = slice && corners(x, z).some(k => H[k] - shown[k] > .02) ? 1 : 0;
+    for (const t of tris(x, z)) { const n = normal(...t); for (const p of t) { vert(o, p, n, GRASS, sliced || (crag[z * W + x] ? -1 : 0)); } }
+    if (below && corners(x, z).some(i => H[i] - aim[i] > .01)) continue;       // sliced: nothing grows here
+    const four = corners(x, z).map(i => H[i]), steep = Math.max(...four) - Math.min(...four) > 4;
+    plant(o, x, z, four, steep);
+    for (let k = 0; k < (steep || crag[z * W + x] ? 0 : tufts); k++) {
+      const u = .08 + Math.floor(hash(x, z, k) * 8) * .105, v = .08 + Math.floor(hash(z, k, x) * 8) * .105;
+      const m = hash(k, x, z + 9) > .86 ? BLOOM : TUFT, s = .075;
+      const y = Math.min(surface(x, z, u, v), surface(x, z, u + s, v), surface(x, z, u, v + s), surface(x, z, u + s, v + s));
+      box(o, x + u, y, z + v, s, .14 + hash(k, z, x) * .2, m, [], y);      // carries its ground height; the shader hides it off the grass
+    }
+  }
+  const wall = (i, j, i2, j2, n) => {
+    const a = shown[at(i, j)] * STEP, b = shown[at(i2, j2)] * STEP;
+    const p = [[i, a, j], [i2, b, j2], [i2, FLOOR, j2], [i, a, j], [i2, FLOOR, j2], [i, FLOOR, j]];
+    const d = [0, 0, b - FLOOR, 0, b - FLOOR, a - FLOOR];
+    p.forEach((q, k) => vert(o, q, n, SOIL, d[k]));
+  };
+  for (let i = cx * CH; i < x1; i++) { if (!cz) wall(i, 0, i + 1, 0, [0, 0, -1]); if (z1 === D) wall(i, D, i + 1, D, [0, 0, 1]); }
+  for (let i = cz * CH; i < z1; i++) { if (!cx) wall(0, i, 0, i + 1, [-1, 0, 0]); if (x1 === W) wall(W, i, W, i + 1, [1, 0, 0]); }
+  return done(o);
+}
+
+// Water over every tile that dips below the sea, plus cut faces where it stops. Lava likewise, inside caves.
+const DIP = .1;                               // the surface sits just under its level, so land at sea level is beach
+function buildWater() {
+  const o = writer(), y = seaShown * STEP - DIP;
+  const molten = lavaShown * STEP - DIP; hot = false;
+  for (let z = 1; z < D - 1; z++) for (let x = 1; x < W - 1; x++) if (cave[z * W + x] && corners(x, z).some(i => caveShown[i] < lavaShown)) {
+    if (thin[z * W + x] && corners(x, z).some(i => H[i] < lavaShown)) continue;      // never stands proud of open ground
+    hot = true; quad(o, [x, molten, z], [x + 1, molten, z], [x + 1, molten, z + 1], [x, molten, z + 1], [0, 1, 0], LAVA);
+  }
+  if (y <= 0) return done(o);
+  const high = Math.max(sea, seaShown), wet = new Uint8Array(W * D);
+  for (let z = 0; z < D; z++) for (let x = 0; x < W; x++) {
+    const c = corners(x, z), t = z * W + x;
+    if (Math.min(H[c[0]], H[c[1]], H[c[2]], H[c[3]]) >= high && Math.min(shown[c[0]], shown[c[1]], shown[c[2]], shown[c[3]]) >= high) continue;
+    if (parted && Math.min(parted[c[0]], parted[c[1]], parted[c[2]], parted[c[3]]) < sea) continue;
+    if (below && (open[t] && !thin[t] || c.some(i => H[i] - aim[i] > .01))) continue;
+    wet[t] = 1; quad(o, [x, y, z], [x + 1, y, z], [x + 1, y, z + 1], [x, y, z + 1], [0, 1, 0], WATER);
+  }
+  const side = (i, j, i2, j2, n) => {
+    let a = [i, shown[at(i, j)] * STEP, j], b = [i2, shown[at(i2, j2)] * STEP, j2];
+    if (a[1] >= y && b[1] >= y) return;
+    const t = (y - a[1]) / (b[1] - a[1]), m = a.map((v, k) => v + (b[k] - v) * t);
+    if (a[1] > y) a = m; else if (b[1] > y) b = m;
+    const A = [a[0], y, a[2]], B = [b[0], y, b[2]];
+    for (const p of [A, B, b, A, b, a]) vert(o, p, n, WATER, y - p[1]);
+  };
+  for (let z = 0; z < D; z++) for (let x = 0; x < W; x++) if (wet[z * W + x]) {
+    if (!z || !wet[z * W + x - W]) side(x, z, x + 1, z, [0, 0, -1]); if (z === D - 1 || !wet[z * W + x + W]) side(x, z + 1, x + 1, z + 1, [0, 0, 1]);
+    if (!x || !wet[z * W + x - 1]) side(x, z, x, z + 1, [-1, 0, 0]); if (x === W - 1 || !wet[z * W + x + 1]) side(x + 1, z, x + 1, z + 1, [1, 0, 0]);
+  }
+  return done(o);
+}
+
+/* ---------- shaders ---------- */
+const VS = `#version 300 es
+layout(location=0) in vec3 p; layout(location=1) in vec3 n; layout(location=2) in vec2 m;
+uniform vec4 cam;   // cos yaw, sin yaw, cos pitch, sin pitch
+uniform float left;
+uniform vec4 view;  // scale x, scale y, offset y, bob
+uniform float sea;
+uniform vec3 mid;    // look-at x, z and depth scale
+out vec3 P; flat out vec3 Nw; flat out float L; flat out float M; out float D; flat out vec3 C;
+vec3 turn(vec3 v){ return vec3(v.x*cam.x - v.z*cam.y, v.y, v.x*cam.y + v.z*cam.x); }
+void main(){
+  vec3 q = turn(p - vec3(mid.x,0.,mid.y)); q.y += view.w;
+  float sy = q.y*cam.z - q.z*cam.w, near = q.y*cam.w + q.z*cam.z;
+  gl_Position = vec4(q.x*view.x + left, sy*view.y + view.z, -near*mid.z, 1.);
+  float lv = (m.y*2. - sea)/3.;
+  if (m.x > 2.5 && m.x < 4.5 && (lv < 1.7 || lv > (m.x > 3.5 ? 5.6 : 7.4))) gl_Position = vec4(2.,2.,2.,1.);   // plants off the grass
+  C = mod(floor(m.y/vec3(65536.,256.,1.)), 256.)/255.;
+  if (m.x > 4.5 && m.x < 5.5) { vec3 f = turn(n); if (f.y*cam.w + f.z*cam.z <= 0.) gl_Position = vec4(2.,2.,2.,1.); }       // far faces of the sea
+  P = p; Nw = n; M = m.x; D = m.y;
+  L = max(dot(turn(n), normalize(vec3(-.62,.78,.36))), 0.);   // sun stays over the viewer's left shoulder
+}`;
+const FS = `#version 300 es
+precision highp float;
+in vec3 P; flat in vec3 Nw; flat in float L; flat in float M; in float D; flat in vec3 C;
+uniform vec2 pick; uniform float barred; uniform float deep, sea, time, lava, dim, ghost;
+uniform vec4 ring; uniform vec3 tint;       // brush: x, z, radius, pixels per css pixel (negative when it takes away)
+out vec4 o;
+float h(vec3 c){ return fract(sin(dot(c, vec3(127.1,311.7,74.7)))*43758.5453); }
+vec3 tone(vec3 a, vec3 b, float r){ return mix(a, b, floor(r*4.)/3.); }
+vec3 stone(float r){ return tone(vec3(.45,.44,.49), vec3(.60,.59,.63), r); }
+vec3 dirt(float r){ return tone(vec3(.47,.31,.21), vec3(.60,.41,.27), r); }
+// Bare ground by height above the sea, in levels.
+vec3 soil(float a, float r){
+  if (a < 1.5) return tone(vec3(.85,.74,.49), vec3(.94,.85,.61), r);
+  if (a < 2.5) return tone(vec3(.70,.55,.34), vec3(.80,.66,.43), r);
+  if (a < 5.5) return dirt(r);
+  if (a < 7.5) return r > .5 ? stone(fract(r*7.)) : dirt(r*1.4)*.92;
+  return stone(r);
+}
+// What you see from above: soil, with grass where it can grow and snow where it can settle.
+vec3 cover(float a, vec3 k){
+  float r = h(k), patchy = mix(h(k + 5.), h(floor(k*.5) + 9.), .5);
+  a += (h(k + 13.) - .5)*.8;                                  // ragged band edges; level ground stays clean
+  float snow = a < 8.5 ? 0. : a < 9.5 ? .42 : 1.;
+  if (patchy < snow) return tone(vec3(.87,.91,.97), vec3(.98,.99,1.), r);
+  float grow = a < 1.5 ? 0. : a < 2.5 ? .42 : a < 5.5 ? 1. : a < 6.5 ? .58 : a < 7.5 ? .36 : 0.;
+  if (patchy < grow) {
+    vec3 g = tone(vec3(.40,.65,.26), vec3(.49,.74,.31), r);
+    return a < 2.5 ? mix(g, vec3(.70,.70,.33), .55) : mix(g, vec3(.33,.50,.30), clamp((a - 4.)/3., 0., .8));
+  }
+  return soil(a, r);
+}
+void main(){
+  float away = length(P.xz - ring.xy), edge = abs(away - ring.z)/max(fwidth(away)*abs(ring.w), 1e-4);      // distance from the ring, in css pixels
+  if (ghost > 1.5) {                                          // the stretch of ring behind a tree or hill, as a screen-door trace
+    vec2 g = floor(gl_FragCoord.xy/2.);
+    if (M > .5 && !(M > 6.5 && M < 7.5 && D > .99) || Nw.y < .3 || edge > 1.1 || mod(g.x + g.y, 2.) < 1.) discard;
+    o = vec4(mix(tint, vec3(1.), .5), 1.); return;
+  }
+  float a = (P.y*2. - sea)/3.;                                // height above the sea, in bands of three levels
+  if (M > 7.5 && M < 8.5) {                                   // lava
+    vec2 w = floor(P.xz*4. + .001); float k = h(vec3(w, 2.)), s = sin(time*.8 + k*5. + w.x*.5 - w.y*.35);
+    vec3 q = s > .5 ? vec3(1.,.80,.28) : s > -.4 ? vec3(1.,.47,.10) : vec3(.84,.20,.06);
+    if (h(vec3(w, 6.)) > .87) q = vec3(.33,.10,.09);
+    o = vec4(q, 1.); return;
+  }
+  if (M > 4.5 && M < 5.5) {
+    float light = mix(.72, 1.06, smoothstep(0., .9, L))*(1. - .4*dim);
+    if (Nw.y > .5) {
+      vec2 w = floor(P.xz*4. + .001); float k = h(vec3(w, 1.)), s = .5 + .5*sin(time*1.3 + k*4. + w.x*.45 + w.y*.3);
+      vec3 q = mix(vec3(.17,.48,.67), vec3(.27,.62,.77), floor(s*2.99)/2.);
+      if (k > .965 && s > .75) q = vec3(.80,.95,.98);
+      o = vec4(q*light, .52);
+    } else o = vec4(mix(vec3(.24,.58,.74), vec3(.06,.20,.40), clamp(D*.17, 0., 1.))*light, D < .07 ? .95 : .8);
+    return;
+  }
+  vec3 c = floor((P - Nw*.02)*4. + .001);
+  float r = h(c);
+  vec3 col, glow = vec3(0.);
+  if (M < .5) {
+    vec3 k = vec3(floor(P.xz*4. + .001), 3.);
+    col = cover(a, k);
+    bool rock = D < -.5 || Nw.y < .5;
+    if (rock && a > -.1) {                                    // crag: bare rock, with a little grass or snow caught in the cracks
+      float q = h(k + 4.), lodged = mix(h(k + 41.), h(vec3(floor(P.xz*2. + .001), 43.)), .5);
+      vec3 face = tone(vec3(.40,.37,.40), vec3(.57,.54,.56), q);
+      if (h(vec3(floor(P.xz*1.3), floor(P.y*2. + .01))) > .62) face *= .84;
+      if (a < 2.2) face = mix(face, vec3(.58,.47,.36), .45);
+      col = a > 8. && lodged < .62 ? tone(vec3(.87,.91,.97), vec3(.98,.99,1.), q) : lodged < .2 && a > 1.5 && a < 8. ? mix(col, face, .25) : face;
+    }
+    vec2 g = abs(fract(P.xz + .5) - .5), w = fwidth(P.xz);
+    float e = 1. - min(smoothstep(w.x*.6, w.x*1.6, g.x), smoothstep(w.y*.6, w.y*1.6, g.y));
+    col *= 1. - .26*e*clamp(1.3 - max(w.x,w.y)*5., .3, 1.);
+    float under = -.2 - a*3.;                                 // levels below the water's surface
+    if (under > 0.) {
+      col = mix(col, vec3(.05,.21,.40), 1. - exp(-under*.18));
+      if (under < .42 + .16*sin(time*1.1 + h(k)*6.)) col = vec3(.93,.98,1.);      // surf
+    } else if (under > -.4) col *= .86;                      // wet sand
+    if (D > .5) col = vec3(.012,.010,.018);                   // the inside of the rock: black, as in any good dungeon
+    if (floor(P.xz) == pick) {
+      vec2 b = min(fract(P.xz), 1. - fract(P.xz));
+      col = mix(col, barred > .5 ? vec3(.95,.22,.16) : vec3(1.,.98,.72), min(b.x,b.y) < .045 ? .9 : .16);
+    }
+  } else if (M < 1.5) {
+    float lip = .11 + .125*step(.55, h(vec3(c.x, 7., c.z)));
+    float top = ((P.y + D)*2. - sea)/3.;
+    if (D < lip) col = cover(top, vec3(c.x, c.z, 3.));        // turf, sand or snow folding over the edge
+    else if (D < .55) col = soil(top, r);
+    else {                                                    // below that: dirt turning to stone, deep down or high up
+      float rocky = clamp(max((D - 1.)/3., (top - 5.)/3.), .07, 1.);
+      col = h(c + 21.) < rocky ? stone(r)*.94 : dirt(r);
+    }
+  } else if (M < 2.5) {
+    float k = clamp((-P.y - .5)/deep, 0., 1.);
+    col = mix(vec3(.43,.36,.41), vec3(.54,.46,.49), floor(r*4.)/3.);
+    if (P.y > -2.5 && r < .4) col = vec3(.46,.31,.23);
+    col = mix(col, vec3(.17,.13,.29), k*.8);
+  } else if (M < 3.5) col = mix(mix(vec3(.33,.57,.22), vec3(.62,.82,.36), r), vec3(.40,.48,.28), clamp(((D*2. - sea)/3. - 4.)/4., 0., .7));
+  else if (M > 9.5) {                                         // the person: solid, or a screen-door shade where something hides them
+    if (ghost > .5) { vec2 g = floor(gl_FragCoord.xy/2.); if (mod(g.x + g.y, 2.) < 1.) discard; o = vec4(C*.5 + .42, 1.); return; }
+    o = vec4(C*mix(vec3(.58,.55,.74), vec3(1.16,1.12,1.02), smoothstep(0., .95, L)), 1.); return;
+  }
+  else if (M > 8.5) { o = vec4(C*(.92 + .16*sin(time*1.6 + floor(P.x)*2.1 + floor(P.z)*1.3))*(.78 + .3*L), 1.); return; }
+  else if (M > 6.5) {                                         // cave rock, warmed by any lava below
+    bool flat_ = Nw.y > .4;
+    col = flat_ ? tone(vec3(.41,.36,.40), vec3(.53,.47,.50), r) : tone(vec3(.37,.30,.34), vec3(.49,.41,.43), r);
+    if (h(c + 31.) > .8) col = tone(vec3(.44,.33,.26), vec3(.52,.40,.31), r);
+    if (flat_) {
+      vec2 g = abs(fract(P.xz + .5) - .5), w = fwidth(P.xz);
+      col *= 1. - .2*(1. - min(smoothstep(w.x*.6, w.x*1.6, g.x), smoothstep(w.y*.6, w.y*1.6, g.y)))*clamp(1.3 - max(w.x,w.y)*5., .3, 1.);
+      if (floor(P.xz) == pick) { vec2 b = min(fract(P.xz), 1. - fract(P.xz)); col = mix(col, barred > .5 ? vec3(.95,.22,.16) : vec3(1.,.98,.72), min(b.x,b.y) < .045 ? .9 : .16); }
+    }
+    col *= D; glow = vec3(.85,.27,.05)*exp(-max(0., P.y*2. - lava + .2)*.34)*(lava > -90. ? .75 : 0.)*max(D, .4);
+  }
+  else if (M > 5.5) {
+    col = C*(.88 + .24*floor(h(floor((P - Nw*.01)*8. + .001))*3.)/2.);
+    float under = -.2 - a*3.; if (under > 0.) col = mix(col, vec3(.05,.21,.40), 1. - exp(-under*.18));
+  }
+  else col = r > .5 ? vec3(1.,.93,.62) : vec3(.98,.70,.78);
+  vec3 lit = mix(vec3(.50,.47,.72), vec3(1.14,1.08,.96), smoothstep(0., .95, L));
+  if (M < 6.5) lit *= 1. - .4*dim;                            // the world outside recedes while you are underground
+  col = col*lit + glow;
+  if (ring.z > 0. && (M < 1.5 || M > 6.5)) {
+    float e = max(0., 1. - away*away/(ring.z*ring.z));
+    col = mix(col, ring.w > 0. ? tint : vec3(.05,.03,.12), e*e*.3);                                          // fades the way the brush does
+    col = edge < 1.1 ? mix(tint, vec3(1.), .5) : edge < 2.4 ? mix(col, vec3(.03,.02,.08), .6) : col;
+  }
+  o = vec4(col, 1.);
+}`;
+const BVS = `#version 300 es
+void main(){ vec2 p = vec2((gl_VertexID<<1)&2, gl_VertexID&2); gl_Position = vec4(p*2.-1., .9999, 1.); }`;
+const BFS = `#version 300 es
+precision highp float; uniform vec3 res; uniform vec2 drift; out vec4 o;
+float h(vec2 c){ return fract(sin(dot(c, vec2(127.1,311.7)))*43758.5453); }
+void main(){
+  vec2 q = (gl_FragCoord.xy - res.xy*vec2(.5,.46))/res.y;
+  vec3 col = mix(vec3(.17,.13,.31), vec3(.045,.035,.09), smoothstep(0., .75, length(q)));
+  for (float i = 0.; i < 2.; i++) {                        // two layers of square stars
+    vec2 s = (gl_FragCoord.xy/res.z + vec2(drift.x*(26.+i*34.), 0.))/(58.+i*37.), c = floor(s), f = fract(s);
+    float a = h(c + i*19.), z = (1.2+i)/(58.+i*37.);
+    vec2 at = vec2(h(c+3.+i), h(c+8.+i))*.9;
+    if (a > .62 && all(greaterThan(f, at)) && all(lessThan(f, at+z))) col += vec3(.62,.60,.80)*(a-.5)*1.3;
+  }
+  o = vec4(col, 1.);
+}`;
+
+/* ---------- renderer ---------- */
+const cv = $('c'), PITCH = Math.PI / 6;        // 30 degrees gives the classic 2:1 tile
+const still = matchMedia('(prefers-reduced-motion: reduce)');
+let gl, prog, bg, U = {}, chunks = [], rock = null, water = null, turnOf = 0, rebuild = true, fit = null;
+const LOOK = 6;                              // height the view pivots around
+let look = LOOK, hero = null, measured = {};
+let focus = [W / 2, D / 2];                   // the ground point at the centre of the view
+let yaw = Math.PI / 4, goal = yaw, zoom = 1, tool = 1, hover = [-9, -9], bob = 0;
+
+function program(v, f) {
+  const p = gl.createProgram();
+  for (const [t, s] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) {
+    const sh = gl.createShader(t); gl.shaderSource(sh, s); gl.compileShader(sh);
+    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS) && !gl.isContextLost()) console.error(gl.getShaderInfoLog(sh));
+    gl.attachShader(p, sh);
+  }
+  gl.linkProgram(p); return p;
+}
+function init() {
+  gl = cv.getContext('webgl2', { antialias: true, alpha: false });
+  if (!gl) { $('fail').textContent = 'This browser has WebGL 2 turned off, so the terrain cannot draw.'; return false; }
+  prog = program(VS, FS); bg = program(BVS, BFS);
+  for (const u of ['cam', 'view', 'mid', 'pick', 'deep', 'sea', 'time', 'left', 'lava', 'dim', 'ghost', 'barred', 'ring', 'tint']) U[u] = gl.getUniformLocation(prog, u);
+  for (const u of ['res', 'drift']) U[u] = gl.getUniformLocation(bg, u);
+  gl.enable(gl.DEPTH_TEST); chunks = []; rock = water = hero = null; rebuild = true;
+  gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); return true;
+}
+function mesh() {
+  const m = { vao: gl.createVertexArray(), buf: gl.createBuffer(), n: 0, stale: true };
+  gl.bindVertexArray(m.vao); gl.bindBuffer(gl.ARRAY_BUFFER, m.buf);
+  [[0, 3, 0], [1, 3, 12], [2, 2, 24]].forEach(([l, n, o]) => { gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, n, gl.FLOAT, false, 32, o); });
+  return m;
+}
+const fill = (m, data) => { gl.bindBuffer(gl.ARRAY_BUFFER, m.buf); gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW); m.n = data.length / 8; m.stale = false; };
+function remesh() {
+  for (const m of [...chunks, rock, water]) if (m) { gl.deleteBuffer(m.buf); gl.deleteVertexArray(m.vao); }
+  chunks = [];
+  for (let z = 0; z * CH < D; z++) for (let x = 0; x * CH < W; x++) chunks.push(Object.assign(mesh(), { x, z }));
+  rock = mesh(); fill(rock, buildRock()); water = mesh(); hero ??= mesh(); rebuild = false;
+}
+function touch(x, z) {                        // a corner moved: flag every chunk that uses it
+  const wide = Math.ceil(W / CH); water.stale = true;
+  for (const j of new Set([Math.max(0, z - 1) / CH | 0, Math.min(D - 1, z) / CH | 0]))
+    for (const i of new Set([Math.max(0, x - 1) / CH | 0, Math.min(W - 1, x) / CH | 0])) chunks[j * wide + i].stale = true;
+}
+// Scale and centre that fit the whole island between the title and the tools.
+function fitted() {
+  const w = cv.clientWidth, h = cv.clientHeight, span = (W + D) * Math.SQRT1_2;
+  const box = $('tools').getBoundingClientRect(), beside = box.height > h * .9;      // painter docked to the side
+  let x0 = opened && w > 600 ? 272 : 0, x1 = beside ? box.left : w, y0 = $('menu').getBoundingClientRect().top + 14, y1 = beside ? h - 16 : box.top - 12;
+  if (y1 - y0 < 120) { y0 = 12; y1 = h - 12; }
+  // highest thing on screen at the angle we are heading for
+  let up = measured.up;
+  if (measured.aim !== aim || measured.goal !== goal || measured.sea !== sea) {
+    const sn = Math.sin(goal) / 2, cs = Math.cos(goal) / 2, cp = Math.cos(PITCH);
+    up = span / 4 + (sea * STEP - LOOK) * cp;
+    for (let z = 0, k = 0; z <= D; z++) for (let x = 0; x <= W; x++, k++) up = Math.max(up, (aim[k] * STEP - LOOK) * cp - (x - W / 2) * sn - (z - D / 2) * cs);
+    up += 3; measured = { aim, goal, sea, up };               // plus headroom for trees
+  }
+  const down = Math.max(span / 4 + .8, rockDeep() * .87 + .9) + LOOK * Math.cos(PITCH);
+  const s = Math.min((x1 - x0 - 24) / (span * 1.06), (y1 - y0) / (up + down));
+  return { s, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2 + (walking ? 0 : (up - down) / 2 * s), near: Math.min(58, Math.max(30, Math.min(x1 - x0, y1 - y0) / 13)) };
+}
+const frame = () => ({ w: cv.clientWidth, h: cv.clientHeight, s: fit.s * zoom, cx: fit.cx, cy: fit.cy });
+function draw(t, dt) {
+  if (stroke) follow1();
+  if (dabs.size) spray(dt);
+  if (padDirty && painting && mapped) drawPad();
+  if (rebuild) remesh();
+  const want = fitted(), glide = still.matches || !fit ? 1 : 1 - Math.exp(-dt * 9);
+  fit ??= want; fit.s += (want.s - fit.s) * glide; fit.cy += (want.cy - fit.cy) * glide; fit.cx += (want.cx - fit.cx) * glide;
+  live1(t, dt);
+  const follow = walking && folk.t >= 0;
+  look += ((follow ? folk.y + TALL : LOOK) - look) * glide;
+  if (follow) { focus[0] += (folk.x - focus[0]) * glide; focus[1] += (folk.z - focus[1]) * glide; if (closeUp) zoom += (want.near / fit.s - zoom) * glide; }
+  else if (zoom <= 1 && fingers.size < 2) { focus[0] += (W / 2 - focus[0]) * glide; focus[1] += (D / 2 - focus[1]) * glide; }
+  const f = frame(), dpr = Math.min(devicePixelRatio || 1, 2.5);
+  const Ww = Math.round(f.w * dpr), Hh = Math.round(f.h * dpr);
+  if (cv.width !== Ww || cv.height !== Hh) { cv.width = Ww; cv.height = Hh; }
+  const ease = still.matches ? 1 : 1 - Math.exp(-dt * 13);
+  let moving = false;
+  for (let i = 0; i < H.length; i++) if (shown[i] !== aim[i] || caveShown[i] !== CF[i]) {
+    shown[i] += (aim[i] - shown[i]) * ease; if (Math.abs(aim[i] - shown[i]) < .003) shown[i] = aim[i];
+    caveShown[i] += (CF[i] - caveShown[i]) * ease; if (Math.abs(CF[i] - caveShown[i]) < .003) caveShown[i] = CF[i];
+    touch(i % (W + 1), Math.floor(i / (W + 1))); moving = true;
+  }
+  if (slice && !below && !moving) { slice = false; regrow(); }
+  dim += ((below ? feet === null ? 1 : .35 : 0) - dim) * ease;      // out in the daylight stays bright while you stand in a cave
+  if (lavaShown !== lava) { lavaShown += (lava - lavaShown) * ease; if (Math.abs(lava - lavaShown) < .003) lavaShown = lava; water.stale = true; }
+  if (seaShown !== sea) { seaShown += (sea - seaShown) * ease; if (Math.abs(sea - seaShown) < .003) seaShown = sea; water.stale = true; }
+  if (!drag?.moved || drag.pan) yaw += (goal - yaw) * (still.matches ? 1 : 1 - Math.exp(-dt * 9));
+  bob = still.matches ? 0 : Math.sin(t * .9) * .045;
+  // Rebuild land within a time budget, carrying on next frame from where this one stopped.
+  for (let i = 0, t0 = performance.now(); i < chunks.length && performance.now() - t0 < 14; i++) {
+    const m = chunks[turnOf = (turnOf + 1) % chunks.length]; if (m.stale) fill(m, buildChunk(m.x, m.z));
+  }
+  if (water.stale) fill(water, buildWater());
+  gl.viewport(0, 0, Ww, Hh); gl.clear(gl.DEPTH_BUFFER_BIT);
+  gl.useProgram(bg); gl.depthMask(false);
+  gl.uniform3f(U.res, Ww, Hh, dpr); gl.uniform2f(U.drift, yaw + (still.matches ? 0 : t * .012), 0);
+  gl.drawArrays(gl.TRIANGLES, 0, 3); gl.depthMask(true);
+  gl.useProgram(prog);
+  gl.uniform4f(U.cam, Math.cos(yaw), Math.sin(yaw), Math.cos(PITCH), Math.sin(PITCH));
+  gl.uniform4f(U.view, 2 * f.s / f.w, 2 * f.s / f.h, 1 - 2 * f.cy / f.h, bob - look);
+  gl.uniform1f(U.left, 2 * f.cx / f.w - 1); gl.uniform1f(U.sea, seaShown); gl.uniform1f(U.lava, hot ? lavaShown : -99); gl.uniform1f(U.dim, dim); gl.uniform1f(U.barred, walking && hover[0] >= 0 && !reachable(hover[0], hover[1]) ? 1 : 0); gl.uniform1f(U.time, still.matches ? 0 : t);
+  gl.uniform3f(U.mid, ...focus, .9 / (Math.hypot(W, D) + rockDeep() + 24)); gl.uniform1f(U.deep, rockDeep() * .87); gl.uniform2f(U.pick, ...hover);
+  const tip = !painting ? null : dabs.size ? dabs.values().next().value : ghost || (mouse && !drag && !fingers.size ? strike(...mouse) : null), R = radius();
+  gl.uniform4f(U.ring, tip ? tip.x : 0, tip ? tip.z : 0, tip ? R : 0, acting() === 'black' ? -dpr : dpr); gl.uniform3f(U.tint, ...(INK[layer] || [255, 255, 255]).map(v => v / 255));
+  // Skip chunks that are off screen: cheap, and it matters once you are down at ground level.
+  const spot = projector(), reach = CH * .75 * f.s + 3 * f.s;
+  for (const m of chunks) {
+    const [X, Y] = spot([m.x * CH + CH / 2, 0, m.z * CH + CH / 2]);
+    if (X < -reach || X > f.w + reach || Y < -reach - 14 * f.s || Y - 34 * f.s > f.h + reach) continue;
+    gl.bindVertexArray(m.vao); gl.drawArrays(gl.TRIANGLES, 0, m.n);
+  }
+  gl.bindVertexArray(rock.vao); gl.drawArrays(gl.TRIANGLES, 0, rock.n);
+  if (tip) {                                  // where something stands in front of the ring, trace it through
+    gl.depthMask(false); gl.depthFunc(gl.GREATER); gl.uniform1f(U.ghost, 2);
+    for (const m of chunks) if (m.x * CH <= tip.x + R + 1 && m.x * CH + CH >= tip.x - R - 1 && m.z * CH <= tip.z + R + 1 && m.z * CH + CH >= tip.z - R - 1) { gl.bindVertexArray(m.vao); gl.drawArrays(gl.TRIANGLES, 0, m.n); }
+    gl.depthMask(true); gl.depthFunc(gl.LESS); gl.uniform1f(U.ghost, 0);
+  }
+  fill(hero, buildFolk(f.s, still.matches ? 0 : t));
+  if (hero.n) {
+    gl.bindVertexArray(hero.vao); gl.depthMask(false); gl.depthFunc(gl.GREATER); gl.uniform1f(U.ghost, 1); gl.drawArrays(gl.TRIANGLES, 0, hero.n);
+    gl.depthMask(true); gl.depthFunc(gl.LESS); gl.uniform1f(U.ghost, 0); gl.drawArrays(gl.TRIANGLES, 0, hero.n);
+  }
+  if (water.n) { gl.enable(gl.BLEND); gl.depthMask(false); gl.bindVertexArray(water.vao); gl.drawArrays(gl.TRIANGLES, 0, water.n); gl.depthMask(true); gl.disable(gl.BLEND); }
+}
+
+/* ---------- picking ---------- */
+function projector() {
+  const f = frame(), c = Math.cos(yaw), s = Math.sin(yaw), cp = Math.cos(PITCH), sp = Math.sin(PITCH);
+  return ([x, y, z]) => {
+    x -= focus[0]; z -= focus[1]; y += bob - look;
+    const X = x * c - z * s, Z = x * s + z * c;
+    return [f.cx + X * f.s, f.cy - (y * cp - Z * sp) * f.s, y * sp + Z * cp];
+  };
+}
+// The point on the pivot plane under a screen position, and moving the view to put one there.
+function ground(px, py, y = look) {
+  const f = frame(), c = Math.cos(yaw), s = Math.sin(yaw), X = (px - f.cx) / f.s, Z = ((py - f.cy) / f.s + (y - look) * Math.cos(PITCH)) / Math.sin(PITCH);
+  return [focus[0] + X * c + Z * s, focus[1] - X * s + Z * c];
+}
+function hold(g, px, py) {
+  const n = ground(px, py);
+  focus = [Math.min(W, Math.max(0, focus[0] + g[0] - n[0])), Math.min(D, Math.max(0, focus[1] + g[1] - n[1]))];
+}
+// The exact spot on the ground under a screen position. Pass a frozen copy of the land to aim at how it was.
+function strike(px, py, was = null, bottom = LOW * STEP - .5) {
+  if (!fit) return null;
+  const a = ground(px, py, 0), b = ground(px, py, 1), i = b[0] - a[0], j = b[1] - a[1];      // step down the line of sight until it meets the ground
+  const under = y => {
+    const X = a[0] + i * y, Z = a[1] + j * y, x = Math.floor(X), z = Math.floor(Z);
+    if (x < 0 || z < 0 || x >= W || z >= D) return false;
+    const f = was && (was.open[z * W + x] ? was.cave : was.land);
+    return (f ? surface(x, z, X - x, Z - z, f, f) : surface(x, z, X - x, Z - z)) >= y;
+  };
+  for (let y = MAX * STEP + .2; y > bottom; y -= .12) if (under(y)) {
+    for (let up = .06; up > .004; up /= 2) if (under(y + up)) y += up;
+    return { x: a[0] + i * y, z: a[1] + j * y, y };
+  }
+  return null;
+}
+function tileAt(px, py) { const p = strike(px, py); return p && [Math.floor(p.x), Math.floor(p.z)]; }
+
+/* ---------- painter: straight onto the land, or onto the flat map ---------- */
+const pad = $('pad'), ink = pad.getContext('2d'), small = document.createElement('canvas'), tiny = small.getContext('2d');
+const dabs = new Map();                       // one entry per finger painting
+let mapped = false, mouse = null, stroke = null;      // flat map showing; mouse over the land; the stroke being painted on it
+let painting = false, brush = 'white', ghost = null, layer = 'height';
+const INK = { trees: [96, 214, 92], shrubs: [214, 206, 84], stones: [190, 178, 240], carve: [255, 160, 84], spires: [206, 178, 190], crystals: [96, 226, 236] };
+const field = () => layer === 'height' ? F : G[layer], ceiling = () => layer === 'height' ? MAX : 1;
+const acting = () => stroke?.flip ? { white: 'black', black: 'white' }[brush] || brush : brush;
+const flow = () => $('bflow').value / 100;
+const radius = () => Math.max(.8, (.03 + .47 * ($('bsize').value / 100) ** 1.5) * Math.max(W, D));
+const sample = (f, x, z) => {
+  x = Math.min(W, Math.max(0, x)); z = Math.min(D, Math.max(0, z));
+  const i = Math.min(W - 1, Math.floor(x)), j = Math.min(D - 1, Math.floor(z)), u = x - i, v = z - j;
+  return (f[at(i, j)] * (1 - u) + f[at(i + 1, j)] * u) * (1 - v) + (f[at(i, j + 1)] * (1 - u) + f[at(i + 1, j + 1)] * u) * v;
+};
+// One soft round touch of the brush at (x, z), having travelled (dx, dz) to get there.
+function dab(x, z, amount, dx, dz) {
+  const brush = acting(), R = radius(), f = field(), top = ceiling(), src = brush === 'smudge' || brush === 'blur' ? f.slice() : f;
+  for (let j = Math.max(0, Math.ceil(z - R)); j <= Math.min(D, z + R); j++) for (let i = Math.max(0, Math.ceil(x - R)); i <= Math.min(W, x + R); i++) {
+    const e = 1 - ((i - x) ** 2 + (j - z) ** 2) / (R * R); if (e <= 0) continue;
+    const soft = e * e, k = at(i, j);
+    if (brush === 'white') f[k] = Math.min(top, f[k] + amount * top * soft);
+    else if (brush === 'black') f[k] = Math.max(0, f[k] - amount * top * soft);
+    else if (brush === 'smudge') f[k] += (sample(src, i - dx, j - dz) - f[k]) * Math.min(1, e * 1.6) * (.5 + .5 * flow());
+    else {
+      const mean = (sample(src, i - 1, j) + sample(src, i + 1, j) + sample(src, i, j - 1) + sample(src, i, j + 1)) / 4;
+      f[k] += (mean - f[k]) * Math.min(1, amount * 14 * soft);
+    }
+  }
+}
+function spread8(x, z) {                     // flag the chunks under the brush
+  const R = radius() + 1;
+  for (const m of chunks) if (m.x * CH <= x + R && m.x * CH + CH >= x - R && m.z * CH <= z + R && m.z * CH + CH >= z - R) m.stale = true;
+}
+function spray(dt) {
+  // On the land a small brush works gently, or it would pull up needles instead of hills.
+  const R = radius(), gentle = stroke && (layer === 'height' || layer === 'floor') ? Math.min(1, Math.max(.15, R / 16)) : 1;
+  for (const d of dabs.values()) {
+    if (d.wait > performance.now()) continue;
+    const dx = d.x - d.lx, dz = d.z - d.lz, far = Math.hypot(dx, dz), n = Math.min(40, Math.max(1, Math.ceil(far / (R * .25))));
+    const amount = (layer === 'height' || layer === 'floor' ? 1 : layer === 'carve' ? 4 : 2.2) * flow() * (.75 * dt + .16 * far / R + (d.first ? .06 : 0)) * (brush === 'blur' ? 1 : gentle); d.first = false;
+    if (brush !== 'smudge' || far > 0) for (let i = 1; i <= n; i++) dab(d.lx + dx * i / n, d.lz + dz * i / n, amount / n, dx / n, dz / n);
+    if (layer !== 'height') { spread8(d.lx, d.lz); spread8(d.x, d.z); spread8((d.x + d.lx) / 2, (d.z + d.lz) / 2); }
+    d.lx = d.x; d.lz = d.z;
+  }
+  if (layer === 'height') derive(); else if (layer === 'carve' || layer === 'floor') underworld(); else padDirty = true;
+}
+function drawPad() {
+  // Largest pad with the map's proportions that leaves the land some room.
+  const side = matchMedia('(min-width:760px) and (min-aspect-ratio:1/1)').matches;
+  const mw = Math.min(innerWidth - 36, 416), mh = side ? innerHeight - 270 : innerHeight * .37, u = Math.min(mw / W, mh / D), w = Math.max(24, u * W), h = Math.max(24, u * D);
+  const dpr = Math.min(devicePixelRatio || 1, 2), pw = Math.round(w * dpr), ph = Math.round(h * dpr);
+  if (pad.width !== pw || pad.height !== ph) { pad.width = pw; pad.height = ph; pad.style.width = w + 'px'; pad.style.height = h + 'px'; }
+  if (small.width !== W + 1 || small.height !== D + 1) { small.width = W + 1; small.height = D + 1; }
+  const img = tiny.createImageData(W + 1, D + 1);
+  const f = field(), tint = INK[layer];
+  F.forEach((v, k) => {
+    const deepLayer = UNDER.includes(layer), g = layer === 'floor' ? f[k] * 255 * (inCave[k] ? 1 : .4) : v / MAX * 255 * (deepLayer ? .6 : 1), i = k * 4; img.data[i + 3] = 255;
+    // planting layers glow over a dimmed copy of the land, so you can see where you are
+    for (let c = 0; c < 3; c++) img.data[i + c] = tint ? g * .55 * (1 - f[k] ** .6) + tint[c] * (layer === 'carve' ? .75 : 1) * f[k] ** (layer === 'carve' ? 2 : .6) : g;
+  });
+  tiny.putImageData(img, 0, 0);
+  ink.imageSmoothingEnabled = true; ink.imageSmoothingQuality = 'high';
+  ink.drawImage(small, .5, .5, W, D, 0, 0, pw, ph);             // pixel centres are tile corners
+  // waterline, traced through each tile
+  const line = sea - .5, sx = pw / W, sz = ph / D; ink.beginPath();
+  if (sea > 0) for (let z = 0; z < D; z++) for (let x = 0; x < W; x++) {
+    const c = [[x, z], [x + 1, z], [x + 1, z + 1], [x, z + 1]], v = corners(x, z).map(i => F[i] - line), hit = [];
+    for (let e = 0; e < 4; e++) { const f = (e + 1) % 4; if (v[e] < 0 !== v[f] < 0) { const t = v[e] / (v[e] - v[f]); hit.push([(c[e][0] + (c[f][0] - c[e][0]) * t) * sx, (c[e][1] + (c[f][1] - c[e][1]) * t) * sz]); } }
+    for (let e = 0; e + 1 < hit.length; e += 2) { ink.moveTo(...hit[e]); ink.lineTo(...hit[e + 1]); }
+  }
+  ink.lineWidth = 1.5 * dpr; ink.strokeStyle = '#4fb4dd'; ink.stroke();
+  if (below) {                                // cave walls, and the lava's edge on the floor map
+    ink.beginPath();
+    for (let z = 1; z < D; z++) for (let x = 1; x < W; x++) {
+      const t = z * W + x;
+      if (cave[t] !== cave[t - 1]) { ink.moveTo(x * sx, z * sz); ink.lineTo(x * sx, (z + 1) * sz); }
+      if (cave[t] !== cave[t - W]) { ink.moveTo(x * sx, z * sz); ink.lineTo((x + 1) * sx, z * sz); }
+    }
+    ink.strokeStyle = '#ffb27a'; ink.stroke(); ink.fillStyle = 'rgb(255 80 20/.5)';
+    if (layer !== 'carve') for (let z = 1; z < D - 1; z++) for (let x = 1; x < W - 1; x++) if (cave[z * W + x] && corners(x, z).reduce((n, i) => n + CF[i], 0) / 4 < lava) ink.fillRect(x * sx, z * sz, sx + .5, sz + .5);
+  }
+  for (const d of dabs.size ? dabs.values() : ghost ? [ghost] : []) {
+    ink.beginPath(); ink.arc(d.x * sx, d.z * sz, radius() * sx, 0, 7);
+    ink.lineWidth = 3 * dpr; ink.strokeStyle = 'rgb(0 0 0/.5)'; ink.stroke(); ink.lineWidth = 1.2 * dpr; ink.strokeStyle = '#fff'; ink.stroke();
+  }
+  padDirty = false;
+}
+const spot = e => { const b = pad.getBoundingClientRect(); return [(e.clientX - b.left - 2) / (b.width - 4) * W, (e.clientY - b.top - 2) / (b.height - 4) * D]; };
+pad.addEventListener('pointerdown', e => {
+  if (e.button) return; e.preventDefault(); pad.setPointerCapture(e.pointerId);
+  if (!dabs.size) { remember(); lastKind = ''; if (!cliffs && layer === 'height') F = H.slice(); }
+  const [x, z] = spot(e); dabs.set(e.pointerId, { x, z, lx: x, lz: z, first: true });
+});
+pad.addEventListener('pointermove', e => {
+  const [x, z] = spot(e), d = dabs.get(e.pointerId);
+  if (d) { d.x = x; d.z = z; } else if (e.pointerType === 'mouse') { ghost = { x, z }; padDirty = true; }
+});
+const raiseBrush = e => {
+  if (!dabs.has(e.pointerId)) return;
+  if (live) spray(0);                         // land the last stretch, and quick taps
+  dabs.delete(e.pointerId); padDirty = true;
+  if (!dabs.size) save();
+};
+// Painting on the land. The stroke aims at the land as it stood when it began: aimed at the live
+// surface, ground rising under the brush would keep dragging the brush toward the viewer.
+function press(e, p) {
+  remember(); lastKind = ''; if (!cliffs && layer === 'height') F = H.slice();
+  stroke = { id: e.pointerId, at: [e.clientX, e.clientY], from: [e.clientX, e.clientY], y: p.y, flip: e.shiftKey, born: e.timeStamp, was: { land: shown.slice(), cave: caveShown.slice(), open } };
+  dabs.set(e.pointerId, { x: p.x, z: p.z, lx: p.x, lz: p.z, first: true, wait: e.pointerType === 'touch' ? performance.now() + 70 : 0 });      // a second finger may be coming
+}
+function follow1() {
+  const d = dabs.get(stroke.id), [px, py] = stroke.at; if (!d) return;
+  const p = strike(px, py, stroke.was, below ? undefined : FLOOR);
+  if (p) stroke.y = p.y;
+  const [x, z] = p ? [p.x, p.z] : ground(px, py, stroke.y), far = Math.hypot(x - d.x, z - d.z), moved = Math.hypot(px - stroke.from[0], py - stroke.from[1]) / frame().s;
+  if (far > moved * 5 + 2) { d.lx = x; d.lz = z; }              // hopped over a ridge: pick up on the far side, don't paint the gap
+  d.x = x; d.z = z; stroke.from = stroke.at;
+}
+function release(cancel = 0) {                 // cancel: when something else took over the touch
+  if (!stroke) return;
+  const id = stroke.id, drop = cancel && cancel - stroke.born < 300, d = dabs.get(id);
+  if (!drop && live && d) { follow1(); d.wait = 0; spray(0); }
+  stroke = null; dabs.delete(id); padDirty = true;
+  if (drop) undo(); else save();                                // that was the start of a pinch, not a stroke
+}
+pad.addEventListener('pointerup', raiseBrush); pad.addEventListener('pointercancel', raiseBrush);
+pad.addEventListener('pointerleave', () => { ghost = null; padDirty = true; });
+pad.addEventListener('contextmenu', e => e.preventDefault());
+for (const b of ['white', 'black', 'smudge', 'blur']) $('b' + b).onclick = () => { brush = b; for (const o of ['white', 'black', 'smudge', 'blur']) $('b' + o).setAttribute('aria-pressed', o === b); };
+$('bsize').oninput = () => { ghost = { x: focus[0], z: focus[1] }; padDirty = true; };
+$('bsize').onchange = () => { ghost = null; padDirty = true; };
+$('clear').onclick = () => { remember(); if (layer === 'height') { F = F.map(() => 0); derive(); } else { G[layer] = bare(W, D)[layer]; underworld(); regrow(); } lastKind = ''; save(); };
+const lastLayer = { true: 'carve', false: 'height' };
+function choose(l) {
+  layer = l; lastLayer[below] = l; padDirty = true;
+  for (const o of ['height', ...KINDS]) $('l' + o).setAttribute('aria-pressed', o === l);
+  const [a, b] = l === 'height' || l === 'floor' ? ['Raise', 'Lower'] : l === 'carve' ? ['Dig', 'Fill'] : ['Add', 'Erase'];
+  $('bwhite').textContent = a; $('bblack').textContent = b;
+}
+$('tomap').onclick = () => { mapped = !mapped; document.body.classList.toggle('map', mapped); $('tomap').setAttribute('aria-pressed', mapped); ghost = null; padDirty = true; };
+for (const l of ['height', ...KINDS]) $('l' + l).onclick = () => choose(l);
+function descend(on) {
+  release();
+  below = on; if (on) slice = true; document.body.classList.toggle('deep', on); $('under').setAttribute('aria-pressed', on);
+  $('dice').setAttribute('aria-label', on ? 'Randomize caves' : 'Randomize island'); $('dice').title = $('dice').getAttribute('aria-label');
+  choose(lastLayer[on]); underworld(); regrow();
+}
+$('under').onclick = () => descend(!below);
+$('burrow').onclick = () => { remember(); caves(); save(); if (!below) descend(true); drawer(false); };
+$('sow').onclick = () => { remember(); sow(); save(); };
+addEventListener('resize', () => padDirty = true);
+function view(paint) {
+  release(); if (paint && walking) stroll(false);
+  painting = paint; hover = [-9, -9]; mouse = ghost = null; document.body.classList.toggle('paint', paint); padDirty = true;
+  $('vpaint').setAttribute('aria-pressed', paint); $('vland').setAttribute('aria-pressed', !paint);
+}
+let closeUp = false;
+function stroll(on) {
+  walking = on; if (!on && feet !== null) { feet = lamp = null; underworld(); regrow(); }
+  steer = null; keys.clear(); folk.path = []; closeUp = on; hover = [-9, -9];
+  if (on && painting) view(false);
+  if (!on) zoom = 1;
+  document.body.classList.toggle('walk', on); $('walk').setAttribute('aria-pressed', on);
+}
+$('walk').onclick = () => stroll(!walking); $('stay').onclick = () => stroll(false);
+$('topaint').onclick = () => view(true); $('toland').onclick = () => view(false);
+$('vpaint').onclick = () => { view(true); drawer(false); }; $('vland').onclick = () => { view(false); drawer(false); };
+
+/* ---------- corner button and drawer ---------- */
+let opened = false, fade = 0;
+function reveal(ms = 4000) { $('menu').classList.add('on'); clearTimeout(fade); fade = setTimeout(() => $('menu').classList.remove('on'), ms); }
+function drawer(open) {
+  opened = open; $('drawer').classList.toggle('open', open); $('scrim').hidden = !open; $('menu').setAttribute('aria-expanded', open);
+  if (open) $('close').focus({ preventScroll: true }); else { document.activeElement?.blur?.(); reveal(1500); }
+}
+$('menu').addEventListener('click', e => { if ($('menu').classList.contains('on') || !e.detail) drawer(true); else reveal(); });
+$('menu').addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') reveal(); });
+$('close').onclick = $('scrim').onclick = () => drawer(false);
+$('cliffs').onchange = e => { remember(); cliffs = e.target.checked; derive(); lastKind = ''; save(); };
+reveal(6000);
+
+/* ---------- input ---------- */
+const Q = Math.PI / 2, fingers = new Map();
+let drag = null, pinch = 0, grab = null;
+const middle = () => { const [a, b] = [...fingers.values()]; return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; };
+const spread = () => { const [a, b] = [...fingers.values()]; return Math.hypot(a[0] - b[0], a[1] - b[1]); };
+const setZoom = z => zoom = Math.min(Math.max(4, (W + D) * .7), Math.max(.45, z));
+let repeat = 0;
+const letGo = () => { clearTimeout(repeat); repeat = 0; };
+const snap = y => Math.round((y - Math.PI / 4) / Q) * Q + Math.PI / 4;
+cv.addEventListener('pointerdown', e => {
+  cv.setPointerCapture(e.pointerId); fingers.set(e.pointerId, [e.clientX, e.clientY]);
+  letGo();
+  if (fingers.size === 2) { release(e.timeStamp); steer = null; closeUp = false; pinch = spread() / zoom; grab = ground(...middle()); if (drag) { drag.moved = false; drag.dead = true; goal = snap(yaw); } return; }
+  if (fingers.size > 2) return;
+  if (walking) { steer = [e.clientX, e.clientY]; steered = -9; return; }
+  if (painting && !e.button) { const p = strike(e.clientX, e.clientY, null, below ? undefined : FLOOR); if (p) { press(e, p); return; } }
+  drag = { x: e.clientX, y: e.clientY, yaw, moved: false, pan: e.button === 2 && ground(e.clientX, e.clientY), dir: e.button === 2 || e.shiftKey ? -tool : tool };
+  if (painting) return;                      // off the land, or another button: turn or pan
+  const t = tileAt(e.clientX, e.clientY); hover = t || [-9, -9];
+  if (t && e.button !== 2) {                  // hold to keep going on the same tile
+    const d = drag, run = () => { sculpt(...t, d.dir, d.held); d.held = true; repeat = setTimeout(run, 130); };
+    repeat = setTimeout(run, 420);
+  }
+});
+cv.addEventListener('pointermove', e => {
+  if (e.pointerType !== 'touch') mouse = [e.clientX, e.clientY];
+  if (fingers.has(e.pointerId)) fingers.set(e.pointerId, [e.clientX, e.clientY]);
+  if (fingers.size === 2) { setZoom(spread() / pinch); hold(grab, ...middle()); return; }
+  if (stroke) { if (e.pointerId === stroke.id) stroke.at = [e.clientX, e.clientY]; return; }
+  if (steer) { steer = [e.clientX, e.clientY]; return; }
+  if (drag && !drag.dead) {
+    const dx = e.clientX - drag.x;
+    if (!drag.moved && Math.hypot(dx, e.clientY - drag.y) > 9) { if (drag.held) return; letGo(); drag.moved = true; drag.x = e.clientX; drag.yaw = yaw; hover = [-9, -9]; return; }
+    if (drag.moved && drag.pan) hold(drag.pan, e.clientX, e.clientY);
+    else if (drag.moved) { yaw = drag.yaw - dx * .009; goal = yaw; }
+  } else if (!drag && !painting && e.pointerType === 'mouse') hover = tileAt(e.clientX, e.clientY) || [-9, -9];
+});
+const lift = e => {
+  if (stroke?.id === e.pointerId) release(e.type === 'pointerup' ? 0 : e.timeStamp);
+  if (!fingers.delete(e.pointerId) || fingers.size) return;
+  if (steer && steered < 0) { const g = tileAt(...steer); if (g) route(g[0], g[1], open[g[1] * W + g[0]] ? 1 : 0); }
+  steer = null;
+  letGo(); const d = drag; drag = null;
+  if (d?.moved && !d.pan) goal = snap(yaw);
+  else if (d && !d.dead && !d.held && !painting && e.type === 'pointerup') { const t = tileAt(e.clientX, e.clientY); if (t) sculpt(...t, d.dir); }
+  if (e.pointerType !== 'mouse') hover = [-9, -9];
+};
+cv.addEventListener('pointerup', lift); cv.addEventListener('pointercancel', lift);
+cv.addEventListener('pointerleave', () => { mouse = null; if (!drag) hover = [-9, -9]; });
+cv.addEventListener('contextmenu', e => e.preventDefault());
+cv.addEventListener('wheel', e => { e.preventDefault(); closeUp = false; const g = ground(e.clientX, e.clientY); setZoom(zoom * Math.exp(-e.deltaY * .0014)); hold(g, e.clientX, e.clientY); }, { passive: false });
+const pickTool = d => { tool = d; $('raise').setAttribute('aria-pressed', d > 0); $('lower').setAttribute('aria-pressed', d < 0); };
+const undo = () => {
+  const p = past.pop(); if (!p) return;
+  mouths = p.mouths || []; cliffs = p.cliffs; $('cliffs').checked = cliffs;
+  if (p.W === W && p.D === D) { F = p.F; G = p.G; derive(); } else adopt(p.W, p.D, p.F, p.G);
+  sea = p.sea; lava = p.lava ?? lava; underworld(); regrow(); showSea(); save(); lastKind = ''; undoable(past.length > 0);
+};
+// Size steppers: tap for one tile, hold to run.
+for (const [id, dw, dd, ds, dl] of [['wless', -1, 0], ['wmore', 1, 0], ['hless', 0, -1], ['hmore', 0, 1], ['sless', 0, 0, -1], ['smore', 0, 0, 1], ['lless', 0, 0, 0, -1], ['lmore', 0, 0, 0, 1]]) {
+  let timer = 0; const b = $(id), go = () => dl ? setLava(lava + dl) : ds ? setSea(sea + ds) : resize(W + dw, D + dd), stop = () => { clearTimeout(timer); timer = 0; };
+  b.addEventListener('pointerdown', e => { if (e.button) return; stop(); go(); const run = () => { go(); timer = setTimeout(run, 110); }; timer = setTimeout(run, 420); });
+  for (const t of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(t, stop);
+  b.addEventListener('click', e => { if (!e.detail) go(); });       // keyboard press
+  b.addEventListener('contextmenu', e => e.preventDefault());
+}
+$('fresh').onclick = () => { remember(); generate(); folk.t = -1; save(); };
+$('dice').onclick = () => { remember(); if (below) caves(); else { generate(); folk.t = -1; } save(); };
+$('roll').onchange = e => { try { localStorage.setItem('isomerlin-roll', e.target.checked ? '1' : ''); } catch {} };
+const typed = () => resize($('mapw').value === '' ? NaN : +$('mapw').value, $('maph').value === '' ? NaN : +$('maph').value);
+$('lava').addEventListener('change', () => setLava($('lava').value === '' ? NaN : +$('lava').value)); $('lava').addEventListener('focus', e => e.target.select());
+$('sea').addEventListener('change', () => setSea($('sea').value === '' ? NaN : +$('sea').value));
+for (const id of ['mapw', 'maph', 'sea']) { if (id !== 'sea') $(id).addEventListener('change', typed); $(id).addEventListener('focus', e => e.target.select()); }
+const turn = d => goal = snap(goal) + d * Q;
+$('raise').onclick = () => pickTool(1); $('lower').onclick = () => pickTool(-1);
+$('undo').onclick = $('undo2').onclick = undo; $('turn').onclick = $('turn2').onclick = $('turn3').onclick = () => turn(1);
+const COMPASS = { w: 'u', arrowup: 'u', s: 'd', arrowdown: 'd', a: 'l', arrowleft: 'l', d: 'r', arrowright: 'r' };
+addEventListener('keyup', e => keys.delete(COMPASS[e.key.toLowerCase()])); addEventListener('blur', () => keys.clear());
+addEventListener('keydown', e => {
+  if (e.key === 'Escape' && opened) { drawer(false); return; }
+  if (e.target.tagName === 'INPUT') { if (e.key === 'Enter') e.target.blur(); return; }
+  const k = e.key.toLowerCase();
+  if (k === 'z' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); undo(); }
+  else if (e.ctrlKey || e.metaKey || e.altKey) return;
+  else if (walking && COMPASS[k]) { e.preventDefault(); keys.add(COMPASS[k]); }
+  else if (k === 'g') stroll(!walking);
+  else if (k === 'q' || k === 'arrowleft') turn(-1); else if (k === 'e' || k === 'arrowright') turn(1);
+  else if (painting && (k === '[' || k === ']')) { $('bsize').value = +$('bsize').value + (k === ']' ? 5 : -5); padDirty = true; }
+  else if (k === 'n') $('fresh').click();
+  else if (k === 'u') descend(!below);
+  else if (k === 'm') drawer(!opened); else if (k === 'p') view(!painting);
+  else if (k === 'r') pickTool(1); else if (k === 'f') pickTool(-1);
+});
+
+/* ---------- go ---------- */
+let live = false, last = 0;
+const loop = ms => { const t = ms / 1000; if (live) draw(t, Math.min(.05, t - last)); last = t; requestAnimationFrame(loop); };
+cv.addEventListener('webglcontextlost', e => { e.preventDefault(); live = false; });
+cv.addEventListener('webglcontextrestored', () => { live = init(); });
+const start = s => {
+  const good = v => Array.isArray(v?.F || v?.H);
+  const opening = !good(s);                   // a real visit, not the page updating itself in place
+  let roll = false; try { roll = !!localStorage.getItem('isomerlin-roll'); } catch {}
+  $('roll').checked = roll;
+  if (opening) try { s = JSON.parse(localStorage.getItem('isomerlin')); } catch {}
+  if (good(s) && s.scale !== SCALE && (s.F || s.H).length === ((s.W || 3) + 1) * ((s.D || 3) + 1)) {
+    try { localStorage.setItem('isomerlin-before-scale', JSON.stringify({ ...s, past: undefined })); } catch {}
+    s = enlarge(s);
+  }
+  const w = s?.W || 3, d = s?.D || 3;
+  if (good(s) && (s.F || s.H).length === (w + 1) * (d + 1)) {
+    const up = v => v.F.slice(), grown = v => { const g = bare(v.W, v.D); for (const k of KINDS) if (v.G?.[k]?.length === g[k].length) g[k] = v.G[k].slice(); return g; };
+    past = (s.past || []).map(p => ({ W: p.W || 3, D: p.D || 3, sea: p.sea ?? sea, lava: p.lava ?? lava, cliffs: p.cliffs ?? true, mouths: p.mouths || [], F: up(p), G: grown(p) }));
+    mouths = s.mouths || []; sea = s.sea ?? sea; lava = s.lava ?? lava; cliffs = s.cliffs ?? true; $('cliffs').checked = cliffs; adopt(w, d, up(s), grown(s));
+    if (!s.G) sow();                          // land from before planting existed
+    if (opening) save();
+    undoable(past.length > 0);
+  } else { generate(); adopt(W, D, F, G); save(); }
+  if (opening && roll && good(s)) { remember(); generate(); }   // unsaved until edited; Undo returns to the kept land
+  shown = aim.slice(); caveShown = CF.slice(); seaShown = sea; lavaShown = lava; focus = [W / 2, D / 2]; showSea(); settle(); folk.y = folk.t < 0 ? 0 : footY();
+  live = init(); requestAnimationFrame(loop);
+};
+window.claude?.hot?.snapshot?.(() => ({ ...state(), past: past.slice(-6).map(p => ({ ...p, F: brief(p.F) })) }));
+if (window.claude?.hot?.ready) window.claude.hot.ready(start); else start(window.claude?.hot?.data ?? {});
+}
+</script></body></html>
